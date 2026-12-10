@@ -23,6 +23,9 @@
     <string name="workout_app_name">Workout</string>
     <string name="find_app_name">Find iPhone</string>
     <string name="today_tile_label">Today</string>
+    <string name="activity_tile_label">Activity</string>
+    <string name="steps_complication">Steps</string>
+    <string name="heart_complication">Heart rate</string>
     <string name="battery_complication">iPhone battery</string>
     <string name="weather_complication">Weather</string>
     <string name="event_complication">Next event</string>

@@ -31,13 +31,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.watchbridge.R
 import com.watchbridge.phone.PhoneLink
+import com.watchbridge.ui.components.pressable
+import com.watchbridge.ui.theme.NumberStyle
 import kotlinx.coroutines.delay
 
 /** What the iPhone's camera sees, with a shutter: the camera is in the Galaxios app. */
@@ -104,11 +104,9 @@ fun LiveCameraScreen() {
 
 @Composable
 private fun SmallButton(icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp),
-        colors = ButtonDefaults.buttonColors(
-            backgroundColor = Color.Black.copy(alpha = 0.55f), contentColor = Color.White,
-            disabledBackgroundColor = Color.Black.copy(alpha = 0.3f)
-        )
-    ) { Icon(painterResource(icon), label, Modifier.size(18.dp)) }
+    Box(
+        Modifier.size(38.dp).pressable(enabled, label, onClick = onClick)
+            .background(Color.Black.copy(alpha = if (enabled) 0.55f else 0.3f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) { Icon(painterResource(icon), label, Modifier.size(18.dp), tint = Color.White) }
 }

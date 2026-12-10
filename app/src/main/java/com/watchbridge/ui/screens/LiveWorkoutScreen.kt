@@ -20,32 +20,35 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.watchbridge.R
 import com.watchbridge.phone.PhoneLink
+import com.watchbridge.ui.components.Clock
+import com.watchbridge.ui.components.Footnote
+import com.watchbridge.ui.components.PlatterShape
+import com.watchbridge.ui.components.pressable
+import com.watchbridge.ui.components.screenBackground
+import com.watchbridge.ui.theme.NumberStyle
 import com.watchbridge.ui.theme.SystemColors
+import com.watchbridge.ui.theme.isSmallWatch
 import com.watchbridge.workout.Sport
+import com.watchbridge.workout.Units
 import com.watchbridge.workout.WorkoutRecorder
 import com.watchbridge.workout.WorkoutRecorder.Gps
 import com.watchbridge.workout.WorkoutRecorder.Phase
@@ -54,12 +57,7 @@ import com.watchbridge.workout.formatPace
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-val WorkoutYellow = Color(0xFFFFD60A)
-
-/** Digits of equal width, so running numbers don't jump. */
-val NumberStyle = TextStyle(
-    fontWeight = FontWeight.Medium, fontSize = 29.sp, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp
-)
+val WorkoutYellow = SystemColors.Yellow
 
 /** Controls, numbers, map: swipe between them, starting at the numbers. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -67,14 +65,17 @@ val NumberStyle = TextStyle(
 fun LiveWorkoutScreen(
     live: WorkoutRecorder.Live, onPause: () -> Unit, onResume: () -> Unit, onEnd: () -> Unit
 ) {
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var seconds by remember { mutableIntStateOf(live.activeSeconds()) }
+    val latest by rememberUpdatedState(live)
     // The workout goes on with the screen off, but its clock needn't
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                now = SystemClock.elapsedRealtime()
-                delay(250)
+                // Right after the clock moves on, and not more often: drawing costs battery
+                val now = SystemClock.elapsedRealtime()
+                seconds = latest.activeSeconds(now)
+                delay(1000 - (latest.activeMs + now - latest.checkpointAt).mod(1000L) + 5)
             }
         }
     }
@@ -102,37 +103,38 @@ fun LiveWorkoutScreen(
                     onResume()
                     showNumbers()
                 }, onEnd)
-                1 -> Numbers(live, live.activeSeconds(now))
+                1 -> Numbers(live, seconds)
                 else -> LiveMap(live)
             }
         }
+        Clock()
         Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             repeat(pager.pageCount) { page ->
-                val color = if (page == pager.currentPage) Color.White else Color(0xFF48484A)
+                val color = if (page == pager.currentPage) Color.White else SystemColors.Track
                 Box(Modifier.size(5.dp).background(color, CircleShape))
             }
         }
-        banner?.let { SplitBanner(it, live.sport) }
+        banner?.let { SplitBanner(it, live.sport, live.units) }
     }
 }
 
 @Composable
-private fun SplitBanner(split: WorkoutRecorder.Split, sport: Sport) {
+private fun SplitBanner(split: WorkoutRecorder.Split, sport: Sport, units: Units) {
     Column(
-        Modifier.fillMaxSize().background(Color.Black),
+        Modifier.fillMaxSize().screenBackground(sport.color),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
-        Text("${split.number} km", style = MaterialTheme.typography.title3, color = sport.color)
+        Text("${units.title.replaceFirstChar { it.uppercase() }} ${split.number}", style = MaterialTheme.typography.title2)
         Text(
             if (sport.showsSpeed) "%.1f".format(3600.0 / split.seconds.coerceAtLeast(1))
             else formatPace(split.seconds.toDouble()),
-            style = NumberStyle.copy(fontSize = 46.sp)
+            style = NumberStyle.copy(fontSize = 44.sp), color = WorkoutYellow
         )
         Text(
-            if (sport.showsSpeed) "km/h" else "last kilometre",
+            if (sport.showsSpeed) units.speedUnit else "Split pace",
             style = MaterialTheme.typography.caption1, color = MaterialTheme.colors.onSurfaceVariant
         )
     }
@@ -143,11 +145,14 @@ private fun Numbers(live: WorkoutRecorder.Live, seconds: Int) {
     val paused = live.phase == Phase.PAUSED
     val max by PhoneLink.maxHeartRate.collectAsState()
     Column(
-        Modifier.fillMaxSize().padding(start = 32.dp, end = 12.dp),
+        Modifier.fillMaxSize().padding(start = if (isSmallWatch) 26.dp else 30.dp, end = 12.dp, top = 8.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(live.sport.icon), null, Modifier.size(15.dp), tint = live.sport.color)
+            Box(
+                Modifier.size(22.dp).background(live.sport.color.copy(alpha = 0.3f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Icon(painterResource(live.sport.icon), null, Modifier.size(14.dp), tint = live.sport.color) }
             Text(
                 when {
                     live.autoPaused -> "Auto-paused"
@@ -156,18 +161,18 @@ private fun Numbers(live: WorkoutRecorder.Live, seconds: Int) {
                     live.gps == Gps.SEARCHING -> "Finding GPS…"
                     else -> live.sport.title
                 },
-                style = MaterialTheme.typography.caption2,
+                style = MaterialTheme.typography.caption1,
                 color = if (paused) WorkoutYellow else MaterialTheme.colors.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp)
+                modifier = Modifier.padding(start = 6.dp)
             )
         }
         Text(
-            formatDuration(seconds), style = NumberStyle.copy(fontSize = 38.sp),
+            formatDuration(seconds), style = NumberStyle.copy(fontSize = if (isSmallWatch) 33.sp else 37.sp),
             color = if (paused) WorkoutYellow.copy(alpha = 0.55f) else WorkoutYellow
         )
         if (live.sport.hasDistance) {
-            LiveValue(formatKm(live.distance), "km")
-            LiveValue(live.sport.rate(live.speed), live.sport.rateUnit)
+            LiveValue(live.units.distance(live.distance), live.units.code)
+            LiveValue(live.units.rate(live.speed, live.sport), live.units.rateUnit(live.sport))
         } else {
             LiveValue(live.calories.toInt().toString(), "kcal")
         }
@@ -179,7 +184,7 @@ private fun Numbers(live: WorkoutRecorder.Live, seconds: Int) {
                 tint = if (live.heartRate > 0) ZoneColors[zone] else SystemColors.Gray
             )
             if (live.heartRate > 0) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(7.dp))
                 ZoneBar(zone)
             }
         }
@@ -188,11 +193,11 @@ private fun Numbers(live: WorkoutRecorder.Live, seconds: Int) {
 
 @Composable
 private fun LiveValue(value: String, unit: String) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(value, style = NumberStyle)
+    Row {
+        Text(value, style = NumberStyle, modifier = Modifier.alignByBaseline())
         Text(
-            unit, style = MaterialTheme.typography.caption1, color = MaterialTheme.colors.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 5.dp)
+            unit.uppercase(), style = NumberStyle.copy(fontSize = 14.sp),
+            modifier = Modifier.padding(start = 3.dp).alignByBaseline()
         )
     }
 }
@@ -212,27 +217,25 @@ private fun ZoneBar(zone: Int) {
 @Composable
 private fun Controls(live: WorkoutRecorder.Live, onPause: () -> Unit, onResume: () -> Unit, onEnd: () -> Unit) {
     Row(
-        Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center,
+        Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ControlButton("End", R.drawable.ic_close, SystemColors.Red, live.isRunning, onEnd)
-        Spacer(Modifier.width(18.dp))
         if (live.phase == Phase.PAUSED) ControlButton("Resume", R.drawable.ic_play, SystemColors.Green, true, onResume)
         else ControlButton("Pause", R.drawable.ic_pause, WorkoutYellow, live.isRunning, onPause)
     }
 }
 
+/** A wide button with its name below, as in the Workout app. */
 @Composable
 private fun ControlButton(label: String, icon: Int, color: Color, enabled: Boolean, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Button(
-            onClick = onClick, enabled = enabled, modifier = Modifier.size(64.dp),
-            colors = ButtonDefaults.buttonColors(
-                backgroundColor = color.copy(alpha = 0.25f), contentColor = color,
-                disabledBackgroundColor = SystemColors.Card
-            )
-        ) { Icon(painterResource(icon), label, Modifier.size(30.dp)) }
-        Text(label, style = MaterialTheme.typography.caption1, modifier = Modifier.padding(top = 4.dp))
+        Box(
+            Modifier.size(width = 80.dp, height = 56.dp).pressable(enabled, label, onClick = onClick)
+                .background(color.copy(alpha = if (enabled) 0.28f else 0.1f), PlatterShape),
+            contentAlignment = Alignment.Center
+        ) { Icon(painterResource(icon), label, Modifier.size(30.dp), tint = color) }
+        Text(label, style = MaterialTheme.typography.body2, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -240,16 +243,13 @@ private fun ControlButton(label: String, icon: Int, color: Color, enabled: Boole
 private fun LiveMap(live: WorkoutRecorder.Live) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (live.route.isEmpty()) {
-            Text(
-                if (live.gps == Gps.READY) "Start moving to draw your route" else "Finding GPS…",
-                style = MaterialTheme.typography.caption1, textAlign = TextAlign.Center,
-                color = MaterialTheme.colors.onSurfaceVariant, modifier = Modifier.padding(40.dp)
-            )
+            Footnote(if (live.gps == Gps.READY) "Start moving to draw your route" else "Finding GPS…")
         } else {
-            RouteView(live.route, Modifier.fillMaxSize().padding(36.dp), showPosition = true)
+            RouteView(live.route, Modifier.fillMaxSize().padding(40.dp), showPosition = true)
             Text(
-                "${formatKm(live.distance)} km", style = MaterialTheme.typography.caption1,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp)
+                "${live.units.distance(live.distance)} ${live.units.code.uppercase()}",
+                style = NumberStyle.copy(fontSize = 15.sp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
             )
         }
     }

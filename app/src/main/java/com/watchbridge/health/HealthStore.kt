@@ -113,6 +113,13 @@ class HealthStore private constructor(context: Context) :
     fun newestStart(type: HealthType): Long =
         number("SELECT MAX(start) FROM records WHERE type = ${type.code}").toLong()
 
+    /** The lowest and highest since then, or null. */
+    fun heartRateRange(since: Long): IntRange? =
+        readableDatabase.rawQuery(
+            "SELECT MIN(value), MAX(value) FROM records WHERE type = ${HealthType.HEART_RATE.code} AND start >= $since",
+            null
+        ).use { if (it.moveToFirst() && !it.isNull(0)) it.getInt(0)..it.getInt(1) else null }
+
     fun latestHeartRate(): HealthRecord? =
         readableDatabase.rawQuery(
             "SELECT start, value FROM records WHERE type = ${HealthType.HEART_RATE.code} " +

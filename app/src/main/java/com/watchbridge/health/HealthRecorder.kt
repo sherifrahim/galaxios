@@ -16,6 +16,8 @@ import androidx.health.services.client.data.IntervalDataPoint
 import androidx.health.services.client.data.PassiveListenerConfig
 import androidx.health.services.client.data.UserActivityInfo
 import androidx.health.services.client.data.UserActivityState
+import com.watchbridge.complication.Complications
+import com.watchbridge.tile.ActivityTileService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -112,6 +114,18 @@ class PassiveHealthService : PassiveListenerService() {
         private const val TAG = "PassiveHealthService"
         private const val KEY_ASLEEP_SINCE = "asleep_since"
         private const val MIN_SLEEP_S = 10 * 60L
+
+        /** Drawing the tile and the watch face anew costs battery. */
+        private const val GLANCES_EVERY_MS = 5 * 60_000L
+        private var glancesAt = -GLANCES_EVERY_MS
+    }
+
+    private fun refreshGlances() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - glancesAt < GLANCES_EVERY_MS) return
+        glancesAt = now
+        ActivityTileService.requestUpdate(this)
+        Complications.updateHealth(this)
     }
 
     override fun onNewDataPointsReceived(dataPoints: DataPointContainer) {
@@ -139,6 +153,7 @@ class PassiveHealthService : PassiveListenerService() {
         val kept = HealthThinning.mergeIntervals(intervals) +
             HealthThinning.spaceHeartRates(heartRates, store.newestStart(HealthType.HEART_RATE))
         store.add(kept)
+        refreshGlances()
         Log.i(TAG, "Received ${intervals.size} intervals, ${heartRates.size} heart rates; kept ${kept.size}")
 
         heartRates.maxByOrNull { it.start }?.let { HealthGattServer.instance?.sendHeartRate(it) }

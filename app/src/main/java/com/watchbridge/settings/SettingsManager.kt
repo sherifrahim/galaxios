@@ -28,6 +28,7 @@ class SettingsManager(context: Context) {
         private const val KEY_PHONE_BATTERY_ALERT = "phone_battery_alert"
         private const val KEY_LEFT_BEHIND_ALERT = "left_behind_alert"
         private const val KEY_CALL_PERMISSIONS_ASKED = "call_permissions_asked"
+        private const val KEY_MUTED_APPS = "muted_apps"
         private const val KEY_CATEGORY_PREFIX = "category_enabled_"
     }
 
@@ -91,6 +92,19 @@ class SettingsManager(context: Context) {
     fun setShowSilent(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_SILENT, enabled).apply()
         _showSilent.value = enabled
+    }
+
+    private val _mutedApps = MutableStateFlow(prefs.getStringSet(KEY_MUTED_APPS, null).orEmpty().toSet())
+    /** iPhone apps (bundle IDs) whose notifications stay off the watch. */
+    val mutedApps: StateFlow<Set<String>> = _mutedApps.asStateFlow()
+
+    /** Read straight from SharedPreferences, as another instance may have changed it. */
+    fun isAppMuted(bundleId: String): Boolean = prefs.getStringSet(KEY_MUTED_APPS, null)?.contains(bundleId) == true
+
+    fun setAppMuted(bundleId: String, muted: Boolean) {
+        val apps = if (muted) _mutedApps.value + bundleId else _mutedApps.value - bundleId
+        prefs.edit().putStringSet(KEY_MUTED_APPS, apps).apply()
+        _mutedApps.value = apps
     }
 
     private val _callsOnWatch = MutableStateFlow(prefs.getBoolean(KEY_CALLS_ON_WATCH, true))

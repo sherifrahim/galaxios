@@ -49,6 +49,35 @@ class WorkoutStore private constructor(context: Context) {
         _revision.update { it + 1 }
     }
 
+    // --- The workout being recorded ------------------------------------------------------------
+
+    private val draft = File(folder, "current.part")
+
+    /** What there is of a running workout, in case the app is ended before it is saved. */
+    @Synchronized
+    fun saveDraft(workout: Workout) {
+        val temporary = File(folder, "current.tmp")
+        temporary.writeBytes(WorkoutFormat.encode(workout))
+        temporary.renameTo(draft)
+    }
+
+    @Synchronized
+    fun clearDraft() {
+        draft.delete()
+    }
+
+    val hasDraft: Boolean get() = draft.exists()
+
+    /** Keeps an interrupted workout as if it had been ended then. Null if there was none worth it. */
+    @Synchronized
+    fun recoverDraft(shortest: Int): Workout? {
+        val found = runCatching { WorkoutFormat.decode(draft.readBytes()) }.getOrNull()
+            ?.takeIf { it.active >= shortest && !file(it.start).exists() }
+        if (found != null) save(found)
+        draft.delete()
+        return found
+    }
+
     @Synchronized
     fun delete(id: Long) {
         file(id).delete()

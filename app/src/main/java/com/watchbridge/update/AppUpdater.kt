@@ -131,7 +131,7 @@ object AppUpdater {
 
     /** Whether Galaxios may install apps ("Install unknown apps"), needed for updates. */
     fun canInstallUpdates(context: Context): Boolean =
-        ENABLED && context.packageManager.canRequestPackageInstalls()
+        ENABLED && runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
 
     /**
      * Opens the system "Install unknown apps" screen for Galaxios. Returns false if the

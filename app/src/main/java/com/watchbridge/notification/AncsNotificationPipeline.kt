@@ -221,6 +221,11 @@ class AncsNotificationPipeline(
             return
         }
 
+        if (appId != null && settings.isAppMuted(appId)) {
+            pendingEvents.remove(attrs.notificationUid)
+            return
+        }
+
         scope.launch {
             val appIcon = appId?.let { resolveAppIcon(it) }
 

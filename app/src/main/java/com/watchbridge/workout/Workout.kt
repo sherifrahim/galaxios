@@ -58,23 +58,23 @@ data class Workout(
     val heartRates get() = points.mapNotNull { it.heartRate.takeIf { bpm -> bpm > 0 } }
     val averageHeartRate get() = heartRates.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 
-    /** Seconds each full kilometre took, without pauses. */
-    fun splits(): List<Int> = splitsOf(points)
+    /** Seconds each full kilometre or mile took, without pauses. */
+    fun splits(units: Units): List<Int> = splitsOf(points, units.metres)
 }
 
-fun splitsOf(points: List<WorkoutPoint>): List<Int> {
+fun splitsOf(points: List<WorkoutPoint>, length: Double): List<Int> {
     val splits = mutableListOf<Int>()
     var moving = 0.0
     var splitStart = 0.0
     points.zipWithNext { a, b ->
         val seconds = if (b.afterPause) 0.0 else (b.time - a.time).toDouble()
         val metres = (b.distance - a.distance).toDouble()
-        var next = (splits.size + 1) * 1000.0
+        var next = (splits.size + 1) * length
         while (metres > 0 && b.distance >= next) {
             val at = moving + seconds * ((next - a.distance) / metres)
             splits += (at - splitStart).roundToInt()
             splitStart = at
-            next += 1000
+            next += length
         }
         moving += seconds
     }
@@ -152,9 +152,9 @@ fun formatDuration(seconds: Int): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
 }
 
-/** Minutes and seconds per kilometre, as in 5'32". */
-fun formatPace(secondsPerKm: Double?): String {
-    if (secondsPerKm == null || !secondsPerKm.isFinite() || secondsPerKm <= 0 || secondsPerKm > 3599) return "--'--\""
-    val s = secondsPerKm.roundToInt()
+/** Minutes and seconds per kilometre or mile, as in 5'32". */
+fun formatPace(seconds: Double?): String {
+    if (seconds == null || !seconds.isFinite() || seconds <= 0 || seconds > 3599) return "--'--\""
+    val s = seconds.roundToInt()
     return "%d'%02d\"".format(s / 60, s % 60)
 }

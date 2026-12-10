@@ -83,6 +83,7 @@ dependencies {
 
     // Wear OS Tiles
     implementation(libs.wear.tiles)
+    debugImplementation(libs.wear.tiles.renderer)
     implementation(libs.wear.protolayout)
     implementation(libs.wear.protolayout.material)
     implementation(libs.androidx.concurrent.futures)

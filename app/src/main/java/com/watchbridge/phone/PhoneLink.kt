@@ -10,8 +10,10 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import com.watchbridge.complication.Complications
 import com.watchbridge.health.HealthGattServer
+import com.watchbridge.tile.ActivityTileService
 import com.watchbridge.tile.TodayTileService
 import com.watchbridge.workout.WorkoutFormat
+import com.watchbridge.workout.Units
 import com.watchbridge.workout.WorkoutStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +40,9 @@ object PhoneLink {
     private const val KEY_AGENDA = "agenda"
     private const val KEY_MAX_HEART_RATE = "max_heart_rate"
     private const val DEFAULT_MAX_HEART_RATE = 190
+    private const val KEY_UNITS = "units"
+    private const val KEY_STEP_GOAL = "step_goal"
+    private const val DEFAULT_STEP_GOAL = 8000
     private const val LARGEST_MESSAGE = 512 * 1024
 
     enum class Camera {
@@ -67,6 +72,14 @@ object PhoneLink {
     private val _maxHeartRate = MutableStateFlow(DEFAULT_MAX_HEART_RATE)
     val maxHeartRate: StateFlow<Int> = _maxHeartRate.asStateFlow()
 
+    private val _units = MutableStateFlow(Units.KILOMETRES)
+    /** As on the iPhone, or as the watch's region has it until that's known. */
+    val units: StateFlow<Units> = _units.asStateFlow()
+
+    private val _stepGoal = MutableStateFlow(DEFAULT_STEP_GOAL)
+    /** Steps a day, as set on the iPhone. */
+    val stepGoal: StateFlow<Int> = _stepGoal.asStateFlow()
+
     private val _phoneRinging = MutableStateFlow(false)
     val phoneRinging: StateFlow<Boolean> = _phoneRinging.asStateFlow()
 
@@ -80,6 +93,8 @@ object PhoneLink {
     fun init(context: Context) {
         app = context.applicationContext
         _maxHeartRate.value = prefs.getInt(KEY_MAX_HEART_RATE, DEFAULT_MAX_HEART_RATE)
+        _stepGoal.value = prefs.getInt(KEY_STEP_GOAL, DEFAULT_STEP_GOAL)
+        _units.value = Units.of(prefs.getString(KEY_UNITS, null)) ?: Units.default(app)
         _weather.value = saved(KEY_WEATHER, Weather::parse)
         _agenda.value = saved(KEY_AGENDA, Agenda::parse)
         val quiet = object : BroadcastReceiver() {
@@ -206,6 +221,16 @@ object PhoneLink {
                 json.optInt("maxHR").takeIf { it in 100..230 }?.let {
                     _maxHeartRate.value = it
                     prefs.edit().putInt(KEY_MAX_HEART_RATE, it).apply()
+                }
+                Units.of(json.optString("units"))?.let {
+                    _units.value = it
+                    prefs.edit().putString(KEY_UNITS, it.code).apply()
+                }
+                json.optInt("goal").takeIf { it in 500..100_000 }?.let {
+                    _stepGoal.value = it
+                    prefs.edit().putInt(KEY_STEP_GOAL, it).apply()
+                    ActivityTileService.requestUpdate(app)
+                    Complications.updateHealth(app)
                 }
                 // A newly installed iPhone app has none of them: send them all again
                 if (json.optBoolean("fresh")) WorkoutStore.get(app).forgetSynced()

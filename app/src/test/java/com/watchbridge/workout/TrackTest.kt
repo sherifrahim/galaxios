@@ -31,8 +31,8 @@ class TrackTest {
     fun `kilometres keep their own times within a batch`() {
         val track = Track().apply { add(run(1..700)) }
         val workout = Workout(Sport.RUN, 0, 700, 700, track.distance.toFloat(), 0f, 0f, track.points)
-        assertEquals(2, workout.splits().size)
-        workout.splits().forEach { assertEquals(333.0, it.toDouble(), 3.0) }
+        assertEquals(2, workout.splits(Units.KILOMETRES).size)
+        workout.splits(Units.KILOMETRES).forEach { assertEquals(333.0, it.toDouble(), 3.0) }
     }
 
     @Test

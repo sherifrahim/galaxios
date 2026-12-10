@@ -1,15 +1,12 @@
 package com.watchbridge.ui.screens
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -26,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import com.watchbridge.ui.components.Platter
 import com.watchbridge.ui.theme.SystemColors
 import com.watchbridge.workout.Sport
 import com.watchbridge.workout.WorkoutPoint
@@ -81,7 +79,7 @@ fun RouteView(points: List<WorkoutPoint>, modifier: Modifier, showPosition: Bool
 
 @Composable
 fun ChartCard(title: String, chart: @Composable (Modifier) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(SystemColors.Card, RoundedCornerShape(22.dp)).padding(14.dp)) {
+    Platter {
         Text(title, style = MaterialTheme.typography.caption1, color = MaterialTheme.colors.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))
         chart(Modifier.fillMaxWidth().height(62.dp))
@@ -128,14 +126,14 @@ fun ElevationChart(points: List<WorkoutPoint>, modifier: Modifier) {
 
 @Composable
 fun SplitsCard(splits: List<Int>, sport: Sport) {
-    Column(Modifier.fillMaxWidth().background(SystemColors.Card, RoundedCornerShape(22.dp)).padding(14.dp)) {
+    Platter {
         Text("Splits", style = MaterialTheme.typography.caption1, color = MaterialTheme.colors.onSurfaceVariant)
         val fastest = splits.min().coerceAtLeast(1)
         splits.take(50).forEachIndexed { index, seconds ->
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${index + 1}", style = MaterialTheme.typography.caption2, modifier = Modifier.width(22.dp))
                 Canvas(Modifier.weight(1f).height(14.dp)) {
-                    // Faster kilometres get longer bars
+                    // Faster splits get longer bars
                     drawRoundRect(
                         sport.color.copy(alpha = if (seconds <= fastest) 1f else 0.5f),
                         size = Size(size.width * fastest / seconds.coerceAtLeast(1), size.height),

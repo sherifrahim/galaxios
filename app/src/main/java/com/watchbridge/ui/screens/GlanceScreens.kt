@@ -3,48 +3,53 @@ package com.watchbridge.ui.screens
 import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
-import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
-import com.watchbridge.R
 import com.watchbridge.phone.Agenda
+import com.watchbridge.phone.Condition
 import com.watchbridge.phone.PhoneLink
 import com.watchbridge.phone.Weather
-import com.watchbridge.ui.components.WatchBridgeScaffold
+import com.watchbridge.ui.components.Footnote
+import com.watchbridge.ui.components.Platter
+import com.watchbridge.ui.components.SectionHeader
+import com.watchbridge.ui.components.WatchList
+import com.watchbridge.ui.components.pressable
+import com.watchbridge.ui.theme.NumberStyle
 import com.watchbridge.ui.theme.SystemColors
 import java.time.Instant
 import java.time.ZoneId
@@ -60,35 +65,21 @@ private fun dayName(seconds: Long): String = if (DateUtils.isToday(seconds * 100
     Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).dayOfWeek
         .getDisplayName(TextStyle.SHORT, Locale.getDefault())
 
-@Composable
-private fun GlanceList(first: Int = 1, content: ScalingLazyListScope.() -> Unit) {
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = first)
-    WatchBridgeScaffold(listState = listState) {
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(top = 28.dp, start = 10.dp, end = 10.dp, bottom = 48.dp),
-            autoCentering = AutoCenteringParams(itemIndex = first),
-            content = content
-        )
-    }
+fun dayAndTime(context: Context, event: Agenda.Event): String =
+    dayName(event.start) + if (event.allDay) "" else " " + timeOfDay(context, event.start)
+
+/** The sky as it looks now, from top to bottom. */
+private fun skyColors(condition: Condition?): List<Color> = when (condition) {
+    Condition.SUNNY -> listOf(Color(0xFF2F7FD6), Color(0xFF5FA8E8))
+    Condition.CLEAR, null -> listOf(Color(0xFF0B1A3E), Color(0xFF2A3C70))
+    Condition.PARTLY_CLOUDY -> listOf(Color(0xFF33699F), Color(0xFF6E97BD))
+    Condition.CLOUDY, Condition.FOG -> listOf(Color(0xFF46566A), Color(0xFF6B7B8E))
+    Condition.RAIN -> listOf(Color(0xFF2C3E55), Color(0xFF4A617A))
+    Condition.SNOW -> listOf(Color(0xFF5B7490), Color(0xFF8CA3BA))
+    Condition.STORM -> listOf(Color(0xFF23243A), Color(0xFF464869))
 }
 
-@Composable
-private fun Card(content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(SystemColors.Card, RoundedCornerShape(22.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    ) { content() }
-}
-
-@Composable
-private fun Hint(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant,
-        textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-    )
-}
+fun skyOf(condition: Condition?): Brush = Brush.verticalGradient(skyColors(condition))
 
 @Composable
 fun WeatherScreen() {
@@ -99,30 +90,32 @@ fun WeatherScreen() {
     LaunchedEffect(connected) {
         if (connected && weather?.let { time - it.at > 1800 } != false) PhoneLink.refreshWeather()
     }
-    // The temperature in the middle, not the hours below it
-    GlanceList(first = 0) {
-        val now = weather
+    val now = weather
+    WatchList(if (now == null) "Weather" else null, skyColors(now?.now(time)?.second).last()) {
         if (now == null) {
-            item { Text("Weather", style = MaterialTheme.typography.title3) }
-            item { Hint("Turn on Weather in the Galaxios app on your iPhone, under Watch.") }
+            item { Footnote("Turn on Weather in the Galaxios app on your iPhone, under Watch.") }
         } else {
             item { CurrentWeather(now, time) }
             val hours = now.hours.filter { it.time > time }.take(8)
-            if (hours.isNotEmpty()) {
-                item {
-                    Card {
-                        hours.chunked(4).forEachIndexed { index, row ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = if (index > 0) 8.dp else 0.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) { row.forEach { HourColumn(it) } }
-                        }
+            if (hours.isNotEmpty()) item {
+                Platter {
+                    hours.chunked(4).forEachIndexed { index, row ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = if (index > 0) 8.dp else 0.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) { row.forEach { HourColumn(it) } }
                     }
                 }
             }
-            item { Card { now.days.forEach { DayRow(it) } } }
             item {
-                Hint(
+                Platter {
+                    val lowest = now.days.minOf { it.low }
+                    val highest = now.days.maxOf { it.high }
+                    now.days.forEach { DayRow(it, lowest, highest) }
+                }
+            }
+            item {
+                Footnote(
                     "Updated " + DateUtils.getRelativeTimeSpanString(
                         now.at * 1000, time * 1000, DateUtils.MINUTE_IN_MILLIS
                     ) + "\nWeather data by Open-Meteo.com"
@@ -137,17 +130,17 @@ private fun CurrentWeather(weather: Weather, time: Long) {
     val (temperature, condition) = weather.now(time)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            weather.place, style = MaterialTheme.typography.caption1, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 30.dp)
+            weather.place, style = MaterialTheme.typography.title3, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp)
         )
+        Text("$temperature°", style = NumberStyle.copy(fontSize = 54.sp), modifier = Modifier.padding(start = 12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(condition.icon), null, Modifier.size(36.dp))
-            Text("$temperature°", style = NumberStyle.copy(fontSize = 46.sp), modifier = Modifier.padding(start = 6.dp))
+            Image(painterResource(condition.icon), null, Modifier.size(20.dp))
+            Text(condition.title, style = MaterialTheme.typography.body2, modifier = Modifier.padding(start = 5.dp))
         }
-        Text(condition.title, style = MaterialTheme.typography.caption1)
         Text(
             "H:${weather.high}°  L:${weather.low}°  Feels ${weather.feelsLike}°",
-            style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant
+            style = MaterialTheme.typography.caption1, modifier = Modifier.padding(bottom = 4.dp)
         )
     }
 }
@@ -157,27 +150,36 @@ private fun HourColumn(hour: Weather.Hour) {
     val context = LocalContext.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            DateFormat.format(if (DateFormat.is24HourFormat(context)) "HH" else "h a", hour.time * 1000).toString(),
+            DateFormat.format(if (DateFormat.is24HourFormat(context)) "HH" else "ha", hour.time * 1000).toString(),
             style = MaterialTheme.typography.caption3, color = MaterialTheme.colors.onSurfaceVariant
         )
-        Image(painterResource(hour.condition.icon), hour.condition.title, Modifier.size(20.dp))
-        Text("${hour.temperature}°", style = MaterialTheme.typography.caption1)
+        Image(painterResource(hour.condition.icon), hour.condition.title, Modifier.padding(vertical = 2.dp).size(20.dp))
+        Text("${hour.temperature}°", style = MaterialTheme.typography.title3)
     }
 }
 
+/** The day's range, as a bar within that of the whole week. */
 @Composable
-private fun DayRow(day: Weather.Day) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(dayName(day.time), style = MaterialTheme.typography.caption1, modifier = Modifier.weight(1f))
-        Image(painterResource(day.condition.icon), day.condition.title, Modifier.size(20.dp))
+private fun DayRow(day: Weather.Day, lowest: Int, highest: Int) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val name = MaterialTheme.typography.caption1.copy(fontWeight = FontWeight.SemiBold)
+        Text(dayName(day.time), style = name, maxLines = 1, modifier = Modifier.width(44.dp))
+        Image(painterResource(day.condition.icon), day.condition.title, Modifier.size(18.dp))
         Text(
-            "${day.low}°", style = MaterialTheme.typography.caption1, textAlign = TextAlign.End,
-            color = MaterialTheme.colors.onSurfaceVariant, modifier = Modifier.width(38.dp)
+            "${day.low}°", style = name, textAlign = TextAlign.End, maxLines = 1,
+            color = MaterialTheme.colors.onSurfaceVariant, modifier = Modifier.width(32.dp)
         )
-        Text(
-            "${day.high}°", style = MaterialTheme.typography.caption1, textAlign = TextAlign.End,
-            modifier = Modifier.width(38.dp)
-        )
+        Canvas(Modifier.weight(1f).height(5.dp).padding(horizontal = 5.dp)) {
+            val span = (highest - lowest).coerceAtLeast(1).toFloat()
+            fun x(temperature: Int) = size.width * (temperature - lowest) / span
+            val line = size.height
+            drawLine(SystemColors.Platter, Offset(0f, line / 2), Offset(size.width, line / 2), line, StrokeCap.Round)
+            drawLine(
+                Brush.horizontalGradient(listOf(SystemColors.Teal, SystemColors.Yellow, SystemColors.Orange)),
+                Offset(x(day.low), line / 2), Offset(x(day.high), line / 2), line, StrokeCap.Round
+            )
+        }
+        Text("${day.high}°", style = name, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(30.dp))
     }
 }
 
@@ -186,71 +188,60 @@ fun CalendarScreen() {
     val agenda by PhoneLink.agenda.collectAsState()
     val context = LocalContext.current
     val time = seconds()
-    GlanceList {
-        item { Text("Up Next", style = MaterialTheme.typography.title3) }
+    WatchList("Up Next", SystemColors.Red) {
         val shown = agenda
         if (shown == null) {
-            item { Hint("Turn on Calendar and Reminders in the Galaxios app on your iPhone, under Watch.") }
-            return@GlanceList
+            item { Footnote("Turn on Calendar and Reminders in the Galaxios app on your iPhone, under Watch.") }
+            return@WatchList
         }
         val events = shown.upcoming(time)
-        if (events.isEmpty() && shown.reminders.isEmpty()) item { Hint("Nothing coming up") }
+        if (events.isEmpty() && shown.reminders.isEmpty()) item { Footnote("Nothing coming up") }
         items(events) { EventRow(it, context) }
         if (shown.reminders.isNotEmpty()) {
-            item {
-                Text(
-                    "Reminders", style = MaterialTheme.typography.caption1,
-                    color = MaterialTheme.colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)
-                )
-            }
+            item { SectionHeader("Reminders") }
             items(shown.reminders, key = { it.id }) { ReminderRow(it, context) }
         }
     }
 }
 
 @Composable
-private fun EventRow(event: Agenda.Event, context: Context) {
-    Row(
-        Modifier.fillMaxWidth().background(SystemColors.Card, RoundedCornerShape(22.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.width(4.dp).height(38.dp).background(Color(event.color), RoundedCornerShape(2.dp)))
-        Column(Modifier.padding(start = 8.dp)) {
-            Text(event.title, style = MaterialTheme.typography.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun EventRow(event: Agenda.Event, context: Context) = Platter {
+    Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(Color(event.color), CircleShape))
+        Column(Modifier.padding(start = 9.dp)) {
+            Text(event.title, style = MaterialTheme.typography.title3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                listOf(
-                    dayName(event.start) + if (event.allDay) "" else " " + timeOfDay(context, event.start), event.place
-                ).filter { it.isNotEmpty() }.joinToString(" · "),
-                style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                dayAndTime(context, event), style = MaterialTheme.typography.caption1,
+                color = MaterialTheme.colors.onSurfaceVariant, maxLines = 1
+            )
+            if (event.place.isNotEmpty()) Text(
+                event.place, style = MaterialTheme.typography.caption1,
+                color = MaterialTheme.colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
+/** A ring to tap when it's done, as in Reminders. */
 @Composable
 private fun ReminderRow(reminder: Agenda.Reminder, context: Context) {
     val connected by PhoneLink.connected.collectAsState()
-    Row(
-        Modifier.fillMaxWidth().background(SystemColors.Card, RoundedCornerShape(22.dp))
-            .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Button(
-            onClick = { PhoneLink.completeReminder(reminder.id) }, enabled = connected,
-            modifier = Modifier.size(34.dp),
-            colors = ButtonDefaults.buttonColors(
-                backgroundColor = Color(reminder.color).copy(alpha = 0.25f), contentColor = Color(reminder.color)
-            )
-        ) { Icon(painterResource(R.drawable.ic_check), "Complete", Modifier.size(18.dp)) }
-        Column(Modifier.padding(start = 8.dp)) {
-            Text(reminder.title, style = MaterialTheme.typography.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            reminder.due?.let { due ->
-                Text(
-                    dayName(due) + " " + timeOfDay(context, due), style = MaterialTheme.typography.caption2,
-                    color = if (due < seconds()) SystemColors.Red else MaterialTheme.colors.onSurfaceVariant
-                )
+    Platter(padding = PaddingValues(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(38.dp).pressable(connected, "Complete") { PhoneLink.completeReminder(reminder.id) },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.size(22.dp).border(2.dp, Color(reminder.color), CircleShape))
+            }
+            Column(Modifier.padding(start = 4.dp)) {
+                Text(reminder.title, style = MaterialTheme.typography.body2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                reminder.due?.let { due ->
+                    Text(
+                        dayName(due) + " " + timeOfDay(context, due), style = MaterialTheme.typography.caption2,
+                        color = if (due < seconds()) SystemColors.Red else MaterialTheme.colors.onSurfaceVariant
+                    )
+                }
             }
         }
     }

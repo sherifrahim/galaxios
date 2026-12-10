@@ -1,131 +1,74 @@
 package com.watchbridge.tile
 
 import android.content.Context
-import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders
-import androidx.wear.protolayout.ColorBuilders.argb
-import androidx.wear.protolayout.DimensionBuilders.dp
-import androidx.wear.protolayout.LayoutElementBuilders
-import androidx.wear.protolayout.ModifiersBuilders
-import androidx.wear.protolayout.ResourceBuilders
-import androidx.wear.protolayout.TimelineBuilders
-import androidx.wear.protolayout.material.ChipColors
-import androidx.wear.protolayout.material.CompactChip
-import androidx.wear.protolayout.material.Text
-import androidx.wear.protolayout.material.Typography
-import androidx.wear.protolayout.material.layouts.PrimaryLayout
-import androidx.wear.tiles.RequestBuilders
-import androidx.wear.tiles.TileBuilders
-import androidx.wear.tiles.TileService
-import com.google.common.util.concurrent.ListenableFuture
+import androidx.wear.protolayout.DeviceParametersBuilders.DeviceParameters
+import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
+import com.watchbridge.R
 import com.watchbridge.phone.Condition
 import com.watchbridge.phone.PhoneLink
 import com.watchbridge.ui.FindPhoneActivity
 import com.watchbridge.ui.GlanceActivity
-import com.watchbridge.ui.screens.timeOfDay
+import com.watchbridge.ui.screens.dayAndTime
 
 /** The weather and the next event from the iPhone, and a button to find it. */
-class TodayTileService : TileService() {
-
+class TodayTileService : GlanceTile() {
     companion object {
-        private const val RESOURCES_VERSION = "1"
-        private const val WHITE = 0xFFFFFFFF.toInt()
-        private const val BLUE = 0xFF0A84FF.toInt()
-        private const val GRAY = 0xFFAEAEB2.toInt()
+        private const val SKY = 0xFF2B6CB0.toInt()
 
-        fun requestUpdate(context: Context) {
-            getUpdater(context).requestUpdate(TodayTileService::class.java)
-        }
+        fun requestUpdate(context: Context) = updateTile<TodayTileService>(context)
     }
 
-    override fun onTileRequest(
-        requestParams: RequestBuilders.TileRequest
-    ): ListenableFuture<TileBuilders.Tile> {
+    override val icons = Condition.entries.map { it.icon } + R.drawable.ic_find
+    override val freshFor = 15 * 60_000L
+
+    override fun content(device: DeviceParameters, tapped: String): LayoutElement {
         val now = System.currentTimeMillis() / 1000
-        val content = LayoutElementBuilders.Column.Builder()
+        val width = device.screenWidthDp * 0.82f
         val weather = PhoneLink.weather.value?.takeUnless { it.isOld(now) }
-        if (weather != null) {
+        val weatherCard = if (weather == null) {
+            card(
+                column(text("Weather", 15f, bold = true), text("Turn on in the iPhone app", 12f), start = true),
+                glance(false), width, SKY
+            )
+        } else {
             val (temperature, condition) = weather.now(now)
-            content.addContent(
-                LayoutElementBuilders.Row.Builder()
-                    .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                    .setModifiers(clickable("weather", GlanceActivity::class.java.name, calendar = false))
-                    .addContent(
-                        LayoutElementBuilders.Image.Builder().setResourceId(condition.name)
-                            .setWidth(dp(30f)).setHeight(dp(30f)).build()
+            card(
+                row(
+                    icon(condition.icon, 26f, null), space(6f), text("$temperature°", 28f, bold = true), space(8f),
+                    column(
+                        text(weather.place, 13f, bold = true), text("H:${weather.high}° L:${weather.low}°", 11f),
+                        start = true
                     )
-                    .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
-                    .addContent(text("$temperature°", Typography.TYPOGRAPHY_DISPLAY3, WHITE))
-                    .build()
+                ),
+                glance(false), width, SKY
             )
         }
         val agenda = PhoneLink.agenda.value
         val next = agenda?.next(now)
         val (title, detail) = when {
-            next != null -> next.title to timeOfDay(this, next.start)
-            agenda != null -> "No upcoming events" to ""
-            weather != null -> weather.now(now).second.title to "H:${weather.high}° L:${weather.low}°"
-            else -> "Nothing here yet" to "Turn on Weather and Calendar in Galaxios on your iPhone"
+            next != null -> next.title to dayAndTime(this, next)
+            agenda != null -> "No Upcoming Events" to "Enjoy your day"
+            else -> "Calendar" to "Turn on in the iPhone app"
         }
-        content.addContent(
-            LayoutElementBuilders.Column.Builder()
-                .setModifiers(clickable("calendar", GlanceActivity::class.java.name, calendar = agenda != null))
-                .addContent(text(title, Typography.TYPOGRAPHY_BODY1, WHITE))
-                .addContent(text(detail, Typography.TYPOGRAPHY_CAPTION2, GRAY, lines = 2))
-                .build()
-        )
-
-        val device = requestParams.deviceConfiguration
-        val layout = PrimaryLayout.Builder(device)
-            .setResponsiveContentInsetEnabled(true)
-            .setPrimaryLabelTextContent(text(weather?.place ?: "Today", Typography.TYPOGRAPHY_CAPTION1, GRAY))
-            .setContent(content.build())
-            .setPrimaryChipContent(
-                CompactChip.Builder(this, "Find iPhone", click("find", FindPhoneActivity::class.java.name), device)
-                    .setChipColors(ChipColors(argb(BLUE), argb(WHITE))).build()
+        return column(
+            weatherCard,
+            space(5f),
+            card(
+                column(
+                    text(title, 15f, bold = true), text(detail, 13f, if (next != null) RED else GRAY), start = true
+                ),
+                glance(true), width
+            ),
+            space(5f),
+            circle(
+                icon(R.drawable.ic_find, 22f, GREEN), 40f, dark(GREEN), open(FindPhoneActivity::class.java), "Find iPhone"
             )
-            .build()
-        return done(
-            TileBuilders.Tile.Builder()
-                .setResourcesVersion(RESOURCES_VERSION)
-                .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout))
-                .setFreshnessIntervalMillis(15 * 60_000)
-                .build()
         )
     }
 
-    override fun onTileResourcesRequest(
-        requestParams: RequestBuilders.ResourcesRequest
-    ): ListenableFuture<ResourceBuilders.Resources> = done(
-        ResourceBuilders.Resources.Builder().setVersion(RESOURCES_VERSION).apply {
-            Condition.entries.forEach {
-                addIdToImageMapping(
-                    it.name,
-                    ResourceBuilders.ImageResource.Builder().setAndroidResourceByResId(
-                        ResourceBuilders.AndroidImageResourceByResId.Builder().setResourceId(it.icon).build()
-                    ).build()
-                )
-            }
-        }.build()
+    private fun glance(calendar: Boolean) = open(
+        GlanceActivity::class.java, if (calendar) "calendar" else "weather",
+        GlanceActivity.EXTRA_CALENDAR to ActionBuilders.booleanExtra(calendar)
     )
-
-    private fun text(value: String, typography: Int, color: Int, lines: Int = 1) =
-        Text.Builder(this, value).setTypography(typography).setColor(argb(color)).setMaxLines(lines).build()
-
-    private fun clickable(id: String, activity: String, calendar: Boolean) =
-        ModifiersBuilders.Modifiers.Builder().setClickable(click(id, activity, calendar)).build()
-
-    private fun click(id: String, activity: String, calendar: Boolean = false) =
-        ModifiersBuilders.Clickable.Builder().setId(id).setOnClick(
-            ActionBuilders.LaunchAction.Builder().setAndroidActivity(
-                ActionBuilders.AndroidActivity.Builder().setPackageName(packageName).setClassName(activity)
-                    .addKeyToExtraMapping(GlanceActivity.EXTRA_CALENDAR, ActionBuilders.booleanExtra(calendar))
-                    .build()
-            ).build()
-        ).build()
-
-    private fun <T> done(value: T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { completer ->
-        completer.set(value)
-        "done"
-    }
 }

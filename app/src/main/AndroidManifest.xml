@@ -12,6 +12,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
 
+    <!-- Updates from the watch itself: without this, even asking whether it's allowed is an error -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Asks for Wi-Fi while an update downloads -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+
     <!-- Notifications (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -227,6 +232,39 @@
                 android:value="600" />
         </service>
 
+        <service
+            android:name=".complication.StepsComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_steps"
+            android:label="@string/steps_complication"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="RANGED_VALUE,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="900" />
+        </service>
+        <service
+            android:name=".complication.HeartRateComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_health"
+            android:label="@string/heart_complication"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="900" />
+        </service>
+
         <!-- New steps, heart rates and sleep from the watch's health service -->
         <service
             android:name=".health.PassiveHealthService"
@@ -299,6 +337,21 @@
             <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
                 android:resource="@drawable/ic_launcher_timer" />
+        </service>
+
+        <!-- Today's steps as a ring, and the heart rate -->
+        <service
+            android:name=".tile.ActivityTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_steps"
+            android:label="@string/activity_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_launcher_workout" />
         </service>
 
         <!-- Weather, next event and Find iPhone -->

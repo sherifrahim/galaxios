@@ -7,23 +7,25 @@ import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
-import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.watchbridge.R
 import com.watchbridge.ancs.AncsConstants
 import com.watchbridge.call.WatchCalls
+import com.watchbridge.ui.components.CircleButton
+import com.watchbridge.ui.components.WatchScreen
+import com.watchbridge.ui.theme.SystemColors
 import com.watchbridge.ui.theme.WatchBridgeTheme
 
 class IncomingCallActivity : ComponentActivity() {
@@ -92,64 +94,25 @@ class IncomingCallActivity : ComponentActivity() {
 }
 
 @Composable
-private fun IncomingCallScreen(
-    callerName: String,
-    onAccept: () -> Unit,
-    onDecline: () -> Unit
-) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
+private fun IncomingCallScreen(callerName: String, onAccept: () -> Unit, onDecline: () -> Unit) =
+    WatchScreen(SystemColors.Gray) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 24.dp)
+            Modifier.fillMaxSize().padding(top = 40.dp, bottom = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = callerName,
-                style = MaterialTheme.typography.title1,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "Incoming Call",
-                style = MaterialTheme.typography.body2,
-                color = MaterialTheme.colors.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(32.dp)
-            ) {
-                // Decline button (red)
-                Button(
-                    onClick = onDecline,
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = Color(0xFFFF453A)
-                    ),
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_call_decline),
-                        contentDescription = "Decline",
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                // Accept button (green)
-                Button(
-                    onClick = onAccept,
-                    colors = ButtonDefaults.buttonColors(
-                        backgroundColor = Color(0xFF30D158)
-                    ),
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_call_accept),
-                        contentDescription = "Accept",
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+            Column(Modifier.padding(horizontal = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    callerName, style = MaterialTheme.typography.title1, textAlign = TextAlign.Center,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "iPhone call", style = MaterialTheme.typography.body2,
+                    color = MaterialTheme.colors.onSurfaceVariant
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+                CircleButton(R.drawable.ic_call_decline, "Decline", SystemColors.Red, 60.dp, filled = true, onClick = onDecline)
+                CircleButton(R.drawable.ic_call_accept, "Accept", SystemColors.Green, 60.dp, filled = true, onClick = onAccept)
             }
         }
     }
-}

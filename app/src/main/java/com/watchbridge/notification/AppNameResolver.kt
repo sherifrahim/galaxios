@@ -16,6 +16,12 @@ class AppNameResolver(context: Context) {
     companion object {
         private const val TAG = "AppNameResolver"
         private const val PREFS_NAME = "watchbridge_app_names"
+
+        /** Every iPhone app that ever sent something: bundle ID and name, by name. */
+        fun knownApps(context: Context): List<Pair<String, String>> =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).all
+                .mapNotNull { (id, name) -> (name as? String)?.let { id to it } }
+                .sortedBy { it.second.lowercase() }
     }
 
     private val prefs: SharedPreferences =

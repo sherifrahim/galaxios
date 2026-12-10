@@ -8,49 +8,51 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.TimeText
 import com.watchbridge.R
 import com.watchbridge.camera.CameraRemote
 import com.watchbridge.phone.PhoneLink
+import com.watchbridge.ui.components.Footnote
+import com.watchbridge.ui.components.WatchScreen
+import com.watchbridge.ui.components.pressable
 import com.watchbridge.ui.screens.LiveCameraScreen
-import com.watchbridge.ui.theme.StatusConnected
-import com.watchbridge.ui.theme.StatusConnecting
-import com.watchbridge.ui.theme.StatusDisconnected
+import com.watchbridge.ui.theme.NumberStyle
+import com.watchbridge.ui.theme.SystemColors
 import com.watchbridge.ui.theme.WatchBridgeTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * The "Camera Remote" launcher icon: a shutter button for the iPhone Camera app.
@@ -154,74 +156,58 @@ private fun CameraRemoteScreen(
     }
 
     val connected = status == CameraRemote.Status.CONNECTED
-    val (statusText, statusColor) = when (status) {
-        CameraRemote.Status.CONNECTED -> "Open Camera on your phone" to StatusConnected
-        CameraRemote.Status.CONNECTING -> "Connecting to phone…" to StatusConnecting
-        CameraRemote.Status.DISCONNECTED -> "Not connected · tap to retry" to StatusDisconnected
-        CameraRemote.Status.NO_IPHONE -> "No paired phone" to StatusDisconnected
-        CameraRemote.Status.UNSUPPORTED -> "Not supported on this watch" to StatusDisconnected
-    }
-
-    Scaffold(timeText = { TimeText() }) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            ) {
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.caption2,
-                    color = statusColor,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2
-                )
-                Spacer(Modifier.height(8.dp))
-
-                Button(
-                    onClick = {
-                        when {
-                            !connected -> onRetry()
-                            // Tapping again during the countdown cancels it
-                            countdown > 0 -> countdown = 0
-                            timerSeconds == 0 -> takePhoto()
-                            else -> countdown = timerSeconds
-                        }
-                    },
-                    colors = ButtonDefaults.primaryButtonColors(),
-                    modifier = Modifier.size(if (onLiveView != null) 72.dp else 88.dp)
-                ) {
-                    if (countdown > 0) {
-                        Text(text = "$countdown", style = MaterialTheme.typography.display1)
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_camera),
-                            contentDescription = "Take photo",
-                            modifier = Modifier.size(40.dp)
-                        )
+    WatchScreen {
+        Column(
+            Modifier.fillMaxSize().padding(top = 32.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Footnote(
+                when (status) {
+                    CameraRemote.Status.CONNECTED -> "Open Camera on your iPhone"
+                    CameraRemote.Status.CONNECTING -> "Connecting…"
+                    CameraRemote.Status.DISCONNECTED -> "Not connected. Tap to try again"
+                    CameraRemote.Status.NO_IPHONE -> "No iPhone is paired"
+                    CameraRemote.Status.UNSUPPORTED -> "Not supported on this watch"
+                }
+            )
+            // The white shutter of the Camera app
+            Box(
+                Modifier.size(80.dp).pressable(label = "Take photo") {
+                    when {
+                        !connected -> onRetry()
+                        // Tapping again during the countdown cancels it
+                        countdown > 0 -> countdown = 0
+                        timerSeconds == 0 -> takePhoto()
+                        else -> countdown = timerSeconds
                     }
+                }.border(4.dp, Color.White, CircleShape).padding(7.dp)
+                    .background(if (connected) Color.White else SystemColors.Track, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (countdown > 0) Text("$countdown", style = NumberStyle.copy(fontSize = 36.sp), color = Color.Black)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SmallChoice(
+                    R.drawable.ic_timer, if (timerSeconds == 0) "Off" else "${timerSeconds}s",
+                    if (timerSeconds == 0) Color.White else SystemColors.Yellow, countdown == 0
+                ) {
+                    timerSeconds = TIMER_OPTIONS[(TIMER_OPTIONS.indexOf(timerSeconds) + 1) % TIMER_OPTIONS.size]
+                    onTimerChange(timerSeconds)
                 }
-
-                Spacer(Modifier.height(10.dp))
-
-                CompactChip(
-                    onClick = {
-                        val next = TIMER_OPTIONS[(TIMER_OPTIONS.indexOf(timerSeconds) + 1) % TIMER_OPTIONS.size]
-                        timerSeconds = next
-                        onTimerChange(next)
-                    },
-                    enabled = countdown == 0,
-                    label = { Text(if (timerSeconds == 0) "Instant" else "Timer ${timerSeconds}s") },
-                    colors = ChipDefaults.secondaryChipColors()
-                )
-                if (onLiveView != null) {
-                    CompactChip(
-                        onClick = onLiveView,
-                        label = { Text("Live View") },
-                        colors = ChipDefaults.primaryChipColors()
-                    )
-                }
+                if (onLiveView != null) SmallChoice(R.drawable.ic_camera, "Live", Color.White, true, onLiveView)
             }
         }
+    }
+}
+
+@Composable
+private fun SmallChoice(@DrawableRes icon: Int, label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.height(36.dp).pressable(enabled, onClick = onClick).background(SystemColors.Platter, CircleShape)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(17.dp), tint = color)
+        Text(label, style = MaterialTheme.typography.caption1, color = color, modifier = Modifier.padding(start = 5.dp))
     }
 }

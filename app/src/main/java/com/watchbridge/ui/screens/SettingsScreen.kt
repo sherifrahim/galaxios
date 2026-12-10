@@ -1,61 +1,61 @@
 package com.watchbridge.ui.screens
 
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.AutoCenteringParams
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.Icon
-import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.Text
 import com.watchbridge.R
 import com.watchbridge.ancs.AncsConstants
+import com.watchbridge.call.WatchCalls
+import com.watchbridge.notification.AppNameResolver
 import com.watchbridge.notification.NotificationIcons
 import com.watchbridge.settings.SettingsManager
+import com.watchbridge.ui.components.Footnote
+import com.watchbridge.ui.components.NavigationRow
+import com.watchbridge.ui.components.SectionHeader
 import com.watchbridge.ui.components.SwitchRow
-import com.watchbridge.ui.components.WatchBridgeScaffold
-import com.watchbridge.call.WatchCalls
+import com.watchbridge.ui.components.WatchList
+import com.watchbridge.ui.theme.SystemColors
 import com.watchbridge.update.AppUpdater
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/** The pages of Settings: short lists instead of one long one. */
+private enum class Page(val title: String) { MAIN("Settings"), NOTIFICATIONS("Notifications"), APPS("Apps"), ALERTS("Alerts") }
 
 @Composable
 fun SettingsScreen(settings: SettingsManager) {
-    val vibration by settings.vibrationEnabled.collectAsState()
-    val respectDnd by settings.respectDnd.collectAsState()
-    val showPreExisting by settings.showPreExisting.collectAsState()
-    val showSilent by settings.showSilent.collectAsState()
-    val showPhoneInfo by settings.showPhoneInfo.collectAsState()
+    var page by rememberSaveable { mutableStateOf(Page.MAIN) }
+    BackHandler(page != Page.MAIN) { page = if (page == Page.APPS) Page.NOTIFICATIONS else Page.MAIN }
+    // Every page starts at its top
+    key(page) {
+        when (page) {
+            Page.MAIN -> MainSettings(settings) { page = it }
+            Page.NOTIFICATIONS -> NotificationSettings(settings) { page = Page.APPS }
+            Page.APPS -> AppSettings(settings)
+            Page.ALERTS -> AlertSettings(settings)
+        }
+    }
+}
+
+@Composable
+private fun MainSettings(settings: SettingsManager, onOpen: (Page) -> Unit) {
     val callsOnWatch by settings.callsOnWatch.collectAsState()
-    val phoneBatteryAlert by settings.phoneBatteryAlert.collectAsState()
-    val leftBehindAlert by settings.leftBehindAlert.collectAsState()
-
-    val categoryFilters = settings.getAllCategoryFilters()
-    val listState = rememberScalingLazyListState()
-
+    val showPhoneInfo by settings.showPhoneInfo.collectAsState()
     val context = LocalContext.current
-    // Turning "Answer calls on watch" on needs the phone permissions first
+    // Turning "Calls on Watch" on needs the phone permissions first
     val callPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results -> settings.setCallsOnWatch(results.values.all { it }) }
@@ -78,197 +78,143 @@ fun SettingsScreen(settings: SettingsManager) {
         onPauseOrDispose { }
     }
 
-    WatchBridgeScaffold(listState = listState) {
-        ScalingLazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(top = 28.dp, start = 10.dp, end = 10.dp, bottom = 48.dp),
-            autoCentering = AutoCenteringParams()
-        ) {
+    WatchList(Page.MAIN.title) {
+        item {
+            NavigationRow("Notifications", R.drawable.ic_notif_other, SystemColors.Red) { onOpen(Page.NOTIFICATIONS) }
+        }
+        item { NavigationRow("Alerts", R.drawable.ic_flash, SystemColors.Orange) { onOpen(Page.ALERTS) } }
+        item {
+            SwitchRow(
+                "Calls on Watch", callsOnWatch && WatchCalls.hasPermissions(context),
+                "Talk on the watch when it's your iPhone's Bluetooth audio"
+            ) { enable ->
+                if (enable && !WatchCalls.hasPermissions(context)) callPermissionLauncher.launch(WatchCalls.PERMISSIONS)
+                else settings.setCallsOnWatch(enable)
+            }
+        }
+        if (callsOnWatch) item {
+            Footnote("Connect the watch for call audio once: on your iPhone, Settings → Bluetooth → tap this watch")
+        }
+        item {
+            SwitchRow("iPhone on Tile", showPhoneInfo, "Its name and battery on the connection tile") {
+                settings.setShowPhoneInfo(it)
+            }
+        }
+
+        if (AppUpdater.ENABLED) {
+            item { SectionHeader("Software Update") }
             item {
-                Text(
-                    text = "Settings",
-                    style = MaterialTheme.typography.title3,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                UpdateRow(
+                    updateState, remember { AppUpdater.installedVersion(context) },
+                    onCheck = { AppUpdater.checkForUpdate(context) },
+                    onInstall = { AppUpdater.downloadAndInstall(context, it) },
+                    onAllowInstalls = openInstallSettings
                 )
             }
-
-            if (AppUpdater.ENABLED) {
-                item { SectionHeader("Updates") }
-
-                item {
-                    UpdateChip(
-                        state = updateState,
-                        installedVersion = remember { AppUpdater.installedVersion(context) },
-                        onCheck = { AppUpdater.checkForUpdate(context) },
-                        onInstall = { AppUpdater.downloadAndInstall(context, it) },
-                        onAllowInstalls = openInstallSettings
-                    )
-                }
-
-                (updateState as? AppUpdater.State.Failed)?.let { failed ->
-                    item { HintText(failed.message) }
-                }
-
-                item {
-                    Chip(
-                        onClick = openInstallSettings,
-                        label = { Text("Install unknown apps", maxLines = 1) },
-                        secondaryLabel = {
-                            Text(
-                                text = if (canInstall) "Allowed" else "Not allowed · tap to open",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        icon = {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_install_apps),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        colors = ChipDefaults.secondaryChipColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                if (showAdbHint && !canInstall) {
-                    item {
-                        HintText(
-                            "This watch has no screen for it. Allow it once from a computer:\n" +
-                                AppUpdater.installPermissionAdbCommand(context)
-                        )
-                    }
-                }
-            }
-
-            // General settings header
-            item { SectionHeader("General") }
-
-            item {
-                SettingsToggle(
-                    label = "Vibration",
-                    secondaryLabel = "Vibrate for notifications (calls always vibrate)",
-                    checked = vibration,
-                    onCheckedChange = { settings.setVibrationEnabled(it) }
+            (updateState as? AppUpdater.State.Failed)?.let { failed -> item { Footnote(failed.message) } }
+            if (!canInstall) item {
+                NavigationRow(
+                    "Allow Updates", R.drawable.ic_install_apps, SystemColors.Blue, "So Galaxios can install them",
+                    onClick = openInstallSettings
                 )
             }
-
-            item {
-                SettingsToggle(
-                    label = "Respect DND",
-                    secondaryLabel = "Silence when phone is on DND",
-                    checked = respectDnd,
-                    onCheckedChange = { settings.setRespectDnd(it) }
+            if (showAdbHint && !canInstall) item {
+                Footnote(
+                    "This watch has no screen for it. Allow it once from a computer:\n" +
+                        AppUpdater.installPermissionAdbCommand(context)
                 )
-            }
-
-            item {
-                SettingsToggle(
-                    label = "Phone battery alert",
-                    secondaryLabel = "Buzz when the phone drops below 20%",
-                    checked = phoneBatteryAlert,
-                    onCheckedChange = { settings.setPhoneBatteryAlert(it) }
-                )
-            }
-
-            item {
-                SettingsToggle(
-                    label = "iPhone left behind",
-                    secondaryLabel = "Buzz when your iPhone stays out of reach",
-                    checked = leftBehindAlert,
-                    onCheckedChange = { settings.setLeftBehindAlert(it) }
-                )
-            }
-
-            item {
-                SettingsToggle(
-                    label = "Show pre-existing",
-                    secondaryLabel = "Show notifications from before connecting",
-                    checked = showPreExisting,
-                    onCheckedChange = { settings.setShowPreExisting(it) }
-                )
-            }
-
-            item {
-                SettingsToggle(
-                    label = "Show silent",
-                    secondaryLabel = "Show silenced notifications",
-                    checked = showSilent,
-                    onCheckedChange = { settings.setShowSilent(it) }
-                )
-            }
-
-            item {
-                SettingsToggle(
-                    label = "Answer calls on watch",
-                    secondaryLabel = "Talk on the watch when it's your phone's Bluetooth audio",
-                    checked = callsOnWatch && WatchCalls.hasPermissions(context),
-                    onCheckedChange = { enable ->
-                        if (enable && !WatchCalls.hasPermissions(context)) {
-                            callPermissionLauncher.launch(WatchCalls.PERMISSIONS)
-                        } else {
-                            settings.setCallsOnWatch(enable)
-                        }
-                    }
-                )
-            }
-
-            if (callsOnWatch) {
-                item {
-                    HintText(
-                        "Connect the watch for call audio once: on your phone, " +
-                            "Settings → Bluetooth → tap this watch"
-                    )
-                }
-            }
-
-            item {
-                SettingsToggle(
-                    label = "Phone info on tile",
-                    secondaryLabel = "Phone name and battery on the Phone connection tile",
-                    checked = showPhoneInfo,
-                    onCheckedChange = { settings.setShowPhoneInfo(it) }
-                )
-            }
-
-            // Category filters header
-            item { SectionHeader("Notifications") }
-
-            val categories = listOf(
-                AncsConstants.CATEGORY_INCOMING_CALL to "Incoming Calls",
-                AncsConstants.CATEGORY_MISSED_CALL to "Missed Calls",
-                AncsConstants.CATEGORY_VOICEMAIL to "Voicemail",
-                AncsConstants.CATEGORY_SOCIAL to "Social",
-                AncsConstants.CATEGORY_SCHEDULE to "Schedule",
-                AncsConstants.CATEGORY_EMAIL to "Email",
-                AncsConstants.CATEGORY_NEWS to "News",
-                AncsConstants.CATEGORY_HEALTH_AND_FITNESS to "Health & Fitness",
-                AncsConstants.CATEGORY_BUSINESS_AND_FINANCE to "Business & Finance",
-                AncsConstants.CATEGORY_LOCATION to "Location",
-                AncsConstants.CATEGORY_ENTERTAINMENT to "Entertainment",
-                AncsConstants.CATEGORY_OTHER to "Other"
-            )
-
-            for ((catId, catName) in categories) {
-                item {
-                    CategoryToggle(
-                        label = catName,
-                        categoryId = catId,
-                        checked = categoryFilters[catId] ?: true,
-                        onCheckedChange = { settings.setCategoryEnabled(catId, it) }
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun UpdateChip(
+private fun AlertSettings(settings: SettingsManager) {
+    val phoneBatteryAlert by settings.phoneBatteryAlert.collectAsState()
+    val leftBehindAlert by settings.leftBehindAlert.collectAsState()
+    WatchList(Page.ALERTS.title) {
+        item {
+            SwitchRow("iPhone Battery", phoneBatteryAlert, "A tap on the wrist below 20%") {
+                settings.setPhoneBatteryAlert(it)
+            }
+        }
+        item {
+            SwitchRow("iPhone Left Behind", leftBehindAlert, "When it stays out of reach") {
+                settings.setLeftBehindAlert(it)
+            }
+        }
+    }
+}
+
+private val CATEGORIES = listOf(
+    AncsConstants.CATEGORY_INCOMING_CALL to "Incoming Calls",
+    AncsConstants.CATEGORY_MISSED_CALL to "Missed Calls",
+    AncsConstants.CATEGORY_VOICEMAIL to "Voicemail",
+    AncsConstants.CATEGORY_SOCIAL to "Social",
+    AncsConstants.CATEGORY_SCHEDULE to "Schedule",
+    AncsConstants.CATEGORY_EMAIL to "Email",
+    AncsConstants.CATEGORY_NEWS to "News",
+    AncsConstants.CATEGORY_HEALTH_AND_FITNESS to "Health & Fitness",
+    AncsConstants.CATEGORY_BUSINESS_AND_FINANCE to "Business & Finance",
+    AncsConstants.CATEGORY_LOCATION to "Location",
+    AncsConstants.CATEGORY_ENTERTAINMENT to "Entertainment",
+    AncsConstants.CATEGORY_OTHER to "Other"
+)
+
+@Composable
+private fun NotificationSettings(settings: SettingsManager, onApps: () -> Unit) {
+    val vibration by settings.vibrationEnabled.collectAsState()
+    val respectDnd by settings.respectDnd.collectAsState()
+    val showPreExisting by settings.showPreExisting.collectAsState()
+    val showSilent by settings.showSilent.collectAsState()
+    val muted by settings.mutedApps.collectAsState()
+    val categories = settings.getAllCategoryFilters()
+    WatchList(Page.NOTIFICATIONS.title) {
+        item {
+            NavigationRow(
+                "Apps", R.drawable.ic_install_apps, SystemColors.Blue,
+                if (muted.isEmpty()) "All on" else "${muted.size} off", onApps
+            )
+        }
+        item {
+            SwitchRow("Vibration", vibration, "Calls always vibrate") { settings.setVibrationEnabled(it) }
+        }
+        item {
+            SwitchRow("Respect Do Not Disturb", respectDnd, "Only calls come through") { settings.setRespectDnd(it) }
+        }
+        item {
+            SwitchRow("Show Silent Ones", showSilent) { settings.setShowSilent(it) }
+        }
+        item {
+            SwitchRow("Show Earlier Ones", showPreExisting, "From before the watch connected") {
+                settings.setShowPreExisting(it)
+            }
+        }
+        item { SectionHeader("Kinds") }
+        items(CATEGORIES) { (category, name) ->
+            SwitchRow(name, categories[category] ?: true, icon = NotificationIcons.iconForCategory(category)) {
+                settings.setCategoryEnabled(category, it)
+            }
+        }
+    }
+}
+
+/** One switch per iPhone app that has sent something, as in the Watch app's "Mirror iPhone Alerts From". */
+@Composable
+private fun AppSettings(settings: SettingsManager) {
+    val context = LocalContext.current
+    val muted by settings.mutedApps.collectAsState()
+    val apps = remember { AppNameResolver.knownApps(context) }
+    WatchList(Page.APPS.title) {
+        if (apps.isEmpty()) item { Footnote("An app shows up here after its first notification.") }
+        items(apps) { (id, name) ->
+            SwitchRow(name, id !in muted) { settings.setAppMuted(id, !it) }
+        }
+    }
+}
+
+@Composable
+private fun UpdateRow(
     state: AppUpdater.State,
     installedVersion: String,
     onCheck: () -> Unit,
@@ -277,92 +223,30 @@ private fun UpdateChip(
 ) {
     // label, detail, and what tapping does (null = busy, not tappable)
     val (label, detail, onClick) = when (state) {
-        AppUpdater.State.Idle ->
-            Triple("Check for updates", "Version $installedVersion", onCheck)
-        AppUpdater.State.Checking ->
-            Triple("Checking…", "Version $installedVersion", null)
-        is AppUpdater.State.UpToDate ->
-            Triple("Up to date", "Version $installedVersion", onCheck)
+        AppUpdater.State.Idle -> Triple("Check for Updates", "Version $installedVersion", onCheck)
+        AppUpdater.State.Checking -> Triple("Checking…", "Version $installedVersion", null)
+        is AppUpdater.State.UpToDate -> Triple("Up to Date", "Version $installedVersion", onCheck)
         is AppUpdater.State.Available -> Triple(
             "Update to ${state.release.version}",
             "${formatMegabytes(state.release.apkSizeBytes)} · tap to install",
             { onInstall(state.release) }
         )
         is AppUpdater.State.Downloading -> Triple(
-            "Downloading ${(state.progress * 100).roundToInt()}%",
-            "Version ${state.release.version}",
-            null
+            "Downloading ${(state.progress * 100).roundToInt()}%", "Version ${state.release.version}", null
         )
-        AppUpdater.State.Installing ->
-            Triple("Installing…", "Confirm on the next screen", null)
+        AppUpdater.State.Installing -> Triple("Installing…", "Confirm on the next screen", null)
         is AppUpdater.State.NeedsInstallPermission ->
-            Triple("Allow installing updates", "Then the update continues", onAllowInstalls)
+            Triple("Allow Updates", "Then the update continues", onAllowInstalls)
         is AppUpdater.State.Failed -> Triple(
-            "Update failed",
-            "Tap to try again",
+            "Update Failed", "Tap to try again",
             state.release?.let { release -> { onInstall(release) } } ?: onCheck
         )
     }
-
-    Chip(
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        secondaryLabel = { Text(detail, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        icon = {
-            Icon(
-                painter = painterResource(R.drawable.ic_system_update),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-        },
-        colors = if (state is AppUpdater.State.Available) {
-            ChipDefaults.primaryChipColors()
-        } else {
-            ChipDefaults.secondaryChipColors()
-        },
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-
-@Composable
-private fun HintText(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.caption3,
-        color = MaterialTheme.colors.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-    )
+    NavigationRow(
+        label, R.drawable.ic_system_update,
+        if (state is AppUpdater.State.Available) SystemColors.Green else SystemColors.Gray, detail
+    ) { onClick?.invoke() }
 }
 
 private fun formatMegabytes(bytes: Long): String =
     if (bytes > 0) "%.1f MB".format(bytes / 1_048_576f) else "Unknown size"
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.caption1,
-        color = MaterialTheme.colors.onSurfaceVariant,
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-    )
-}
-
-@Composable
-private fun SettingsToggle(
-    label: String,
-    secondaryLabel: String? = null,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) = SwitchRow(label, checked, detail = secondaryLabel, onCheckedChange = onCheckedChange)
-
-@Composable
-private fun CategoryToggle(
-    label: String,
-    categoryId: Byte,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) = SwitchRow(
-    label, checked, icon = NotificationIcons.iconForCategory(categoryId), onCheckedChange = onCheckedChange
-)

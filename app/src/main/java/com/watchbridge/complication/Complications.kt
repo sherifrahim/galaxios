@@ -17,7 +17,11 @@ import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
+import com.watchbridge.MainActivity
 import com.watchbridge.R
+import com.watchbridge.health.HealthRecorder
+import com.watchbridge.health.HealthStore
+import com.watchbridge.health.HealthSummary
 import com.watchbridge.phone.Agenda
 import com.watchbridge.phone.Condition
 import com.watchbridge.phone.PhoneLink
@@ -26,11 +30,18 @@ import com.watchbridge.ui.FindPhoneActivity
 import com.watchbridge.ui.GlanceActivity
 import com.watchbridge.ui.screens.timeOfDay
 
-/** What Galaxios offers for the watch face: the iPhone's battery, the weather, the next event. */
+/** What Galaxios offers for the watch face: the iPhone's battery, the weather, the next event, health. */
 object Complications {
-    fun update(context: Context) = listOf(
-        PhoneBatteryComplication::class.java, WeatherComplication::class.java, NextEventComplication::class.java
-    ).forEach {
+    fun update(context: Context) = update(
+        context, PhoneBatteryComplication::class.java, WeatherComplication::class.java,
+        NextEventComplication::class.java
+    )
+
+    /** New steps or heart rates. */
+    fun updateHealth(context: Context) =
+        update(context, StepsComplication::class.java, HeartRateComplication::class.java)
+
+    private fun update(context: Context, vararg sources: Class<out PhoneComplication>) = sources.forEach {
         ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, it)).requestUpdateAll()
     }
 }
@@ -68,6 +79,47 @@ class PhoneBatteryComplication : PhoneComplication() {
             else -> null
         }
     }
+}
+
+class StepsComplication : PhoneComplication() {
+    override fun data(type: ComplicationType): ComplicationData? {
+        if (!HealthRecorder.isEnabled(this)) return null
+        return steps(type, HealthSummary.read(HealthStore.get(this)).steps, PhoneLink.stepGoal.value)
+    }
+
+    override fun getPreviewData(type: ComplicationType) = steps(type, 6240, 8000)
+
+    private fun steps(type: ComplicationType, count: Int, goal: Int): ComplicationData? {
+        val description = text("$count of $goal steps")
+        val tap = open(Intent(this, MainActivity::class.java))
+        // Five digits don't fit everywhere
+        val short = text(if (count < 10_000) count.toString() else "%.1fk".format(count / 1000f))
+        return when (type) {
+            ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(
+                count.coerceAtMost(goal).toFloat(), 0f, goal.toFloat(), description
+            ).setText(short).setMonochromaticImage(image(R.drawable.ic_steps)).setTapAction(tap).build()
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(short, description)
+                .setMonochromaticImage(image(R.drawable.ic_steps)).setTapAction(tap).build()
+            else -> null
+        }
+    }
+}
+
+class HeartRateComplication : PhoneComplication() {
+    override fun data(type: ComplicationType): ComplicationData? {
+        val latest = HealthStore.get(this).latestHeartRate() ?: return null
+        // An old one says nothing about now
+        if (System.currentTimeMillis() / 1000 - latest.start > 2 * 3600) return null
+        return heart(type, latest.value.toInt())
+    }
+
+    override fun getPreviewData(type: ComplicationType) = heart(type, 68)
+
+    private fun heart(type: ComplicationType, bpm: Int): ComplicationData? =
+        if (type != ComplicationType.SHORT_TEXT) null
+        else ShortTextComplicationData.Builder(text("$bpm"), text("Heart rate $bpm"))
+            .setMonochromaticImage(image(R.drawable.ic_health))
+            .setTapAction(open(Intent(this, MainActivity::class.java))).build()
 }
 
 class WeatherComplication : PhoneComplication() {

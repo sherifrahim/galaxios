@@ -7,24 +7,30 @@ import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
-import androidx.wear.compose.material.Icon
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.watchbridge.R
 import com.watchbridge.ancs.AncsConstants
+import com.watchbridge.ui.components.CircleButton
+import com.watchbridge.ui.components.WatchScreen
+import com.watchbridge.ui.theme.NumberStyle
+import com.watchbridge.ui.theme.SystemColors
 import com.watchbridge.ui.theme.WatchBridgeTheme
 import kotlinx.coroutines.delay
 
@@ -89,67 +95,30 @@ class OngoingCallActivity : ComponentActivity() {
 }
 
 @Composable
-private fun OngoingCallScreen(
-    callerName: String,
-    onHangUp: () -> Unit
-) {
+private fun OngoingCallScreen(callerName: String, onHangUp: () -> Unit) {
     var elapsedSeconds by remember { mutableIntStateOf(0) }
-
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000)
             elapsedSeconds++
         }
     }
-
-    val minutes = elapsedSeconds / 60
-    val seconds = elapsedSeconds % 60
-    val timerText = "%d:%02d".format(minutes, seconds)
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
+    WatchScreen(SystemColors.Green) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxSize().padding(top = 44.dp, bottom = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = callerName,
-                style = MaterialTheme.typography.title2,
-                textAlign = TextAlign.Center
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(Color(0xFF30D158), CircleShape)
+            Column(Modifier.padding(horizontal = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    callerName, style = MaterialTheme.typography.title1, textAlign = TextAlign.Center,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = timerText,
-                    style = MaterialTheme.typography.body1.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colors.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp)
+                    "%d:%02d".format(elapsedSeconds / 60, elapsedSeconds % 60),
+                    style = NumberStyle.copy(fontSize = 17.sp), color = SystemColors.Green
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            // Hang up button (red)
-            Button(
-                onClick = onHangUp,
-                colors = ButtonDefaults.buttonColors(
-                    backgroundColor = Color(0xFFFF453A)
-                ),
-                modifier = Modifier.size(56.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_call_decline),
-                    contentDescription = "Hang Up",
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            CircleButton(R.drawable.ic_call_decline, "Hang Up", SystemColors.Red, 60.dp, filled = true, onClick = onHangUp)
         }
     }
 }

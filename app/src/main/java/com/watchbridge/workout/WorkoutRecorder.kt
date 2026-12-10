@@ -24,11 +24,16 @@ import androidx.health.services.client.data.ExerciseUpdate
 import androidx.health.services.client.data.LocationAvailability
 import androidx.health.services.client.data.WarmUpConfig
 import com.watchbridge.health.HealthRecorder
+import com.watchbridge.phone.PhoneLink
 import com.watchbridge.workout.Track.Reading
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -39,6 +44,8 @@ object WorkoutRecorder {
     private const val TAG = "WorkoutRecorder"
     private const val SHORTEST_S = 10
     private const val FLUSH_MS = 2_000L
+    /** How much of a workout can be lost at most when the app is ended. */
+    private const val DRAFT_EVERY_MS = 60_000L
 
     val PERMISSIONS: List<String>
         get() = HealthRecorder.PERMISSIONS.toList() + Manifest.permission.ACCESS_COARSE_LOCATION +
@@ -52,6 +59,7 @@ object WorkoutRecorder {
     data class Live(
         val phase: Phase = Phase.IDLE,
         val sport: Sport = Sport.RUN,
+        val units: Units = Units.KILOMETRES,
         /** Seconds since 1970. */
         val startedAt: Long = 0,
         /** Active time at [checkpointAt] (elapsedRealtime); it runs on from there while active. */
@@ -82,6 +90,8 @@ object WorkoutRecorder {
     val finished: StateFlow<Long?> = _finished.asStateFlow()
 
     private val control = Mutex()
+    private val saving = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    @Volatile private var draftAt = 0L
     private lateinit var app: Context
 
     // Guarded by `lock`: updates come in on another thread than start and end
@@ -136,6 +146,7 @@ object WorkoutRecorder {
         }
         _finished.value = null
         val useGps = usesGps(app, sport)
+        val units = PhoneLink.units.value
         try {
             val client = client(app)
             client.setUpdateCallback(callback)
@@ -163,15 +174,16 @@ object WorkoutRecorder {
             synchronized(lock) { reportsSteps = DataType.DISTANCE in wanted }
             val config = ExerciseConfig.builder(type)
                 .setDataTypes(wanted)
-                .setExerciseGoals(kilometres(wanted, capabilities))
+                .setExerciseGoals(milestones(wanted, capabilities, units))
                 .setIsGpsEnabled(useGps)
                 .setIsAutoPauseAndResumeEnabled(
                     (sport == Sport.RUN || sport == Sport.RIDE) && capabilities?.supportsAutoPauseAndResume == true
                 )
                 .build()
             client.startExerciseAsync(config).await()
+            draftAt = SystemClock.elapsedRealtime()
             _live.value = Live(
-                Phase.ACTIVE, sport, System.currentTimeMillis() / 1000,
+                Phase.ACTIVE, sport, units, System.currentTimeMillis() / 1000,
                 checkpointAt = SystemClock.elapsedRealtime(),
                 gps = when {
                     !useGps -> Gps.OFF
@@ -188,16 +200,18 @@ object WorkoutRecorder {
         }
     }
 
-    /** The watch wakes the app at every kilometre, also when the screen is off. */
-    private fun kilometres(
-        wanted: Set<DataType<*, *>>, capabilities: ExerciseTypeCapabilities?
+    /** The watch wakes the app at every kilometre or mile, also when the screen is off. */
+    private fun milestones(
+        wanted: Set<DataType<*, *>>, capabilities: ExerciseTypeCapabilities?, units: Units
     ): List<ExerciseGoal<Double>> {
         val reached = ComparisonType.GREATER_THAN_OR_EQUAL
         if (DataType.DISTANCE_TOTAL !in wanted ||
             reached !in capabilities?.supportedMilestones?.get(DataType.DISTANCE_TOTAL).orEmpty()
         ) return emptyList()
         return listOf(
-            ExerciseGoal.createMilestone(DataTypeCondition(DataType.DISTANCE_TOTAL, 1000.0, reached), 1000.0)
+            ExerciseGoal.createMilestone(
+                DataTypeCondition(DataType.DISTANCE_TOTAL, units.metres, reached), units.metres
+            )
         )
     }
 
@@ -240,16 +254,53 @@ object WorkoutRecorder {
         }
         val active = live.activeSeconds()
         if (active >= SHORTEST_S) {
-            val workout = Workout(
-                live.sport, live.startedAt, System.currentTimeMillis() / 1000, active,
-                live.distance.toFloat(), live.calories.toFloat(), live.ascent.toFloat(), recorded
-            )
+            val workout = live.toWorkout(recorded)
             WorkoutStore.get(app).save(workout)
             _finished.value = workout.start
             Log.i(TAG, "Saved: ${active}s, ${live.distance.toInt()} m, ${recorded.size} points")
         }
+        // After a draft that is still being written
+        saving.launch { WorkoutStore.get(app).clearDraft() }.join()
         _live.value = Live()
     }
+
+    /**
+     * Android ended the app during a workout: keeps what was recorded until then. Called when the
+     * app starts. Returns that workout, or null.
+     */
+    suspend fun recover(context: Context): Workout? = control.withLock {
+        app = context.applicationContext
+        val store = WorkoutStore.get(app)
+        if (_live.value.isRunning || !store.hasDraft) return@withLock null
+        val found = store.recoverDraft(SHORTEST_S)
+        Log.i(TAG, "Recovered an interrupted workout: ${found?.active} s")
+        // The watch's health service goes on without the app
+        runCatching {
+            val client = client(app)
+            if (client.getCurrentExerciseInfoAsync().await().exerciseTrackedStatus ==
+                ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS
+            ) client.endExerciseAsync().await()
+        }.onFailure { Log.w(TAG, "Couldn't end the old workout: ${it.message}") }
+        found
+    }
+
+    private fun saveDraft() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - draftAt < DRAFT_EVERY_MS) return
+        draftAt = now
+        saving.launch {
+            val live = _live.value
+            if (!live.isRunning) return@launch
+            val recorded = synchronized(lock) { track.points.toList() }
+            runCatching { WorkoutStore.get(app).saveDraft(live.toWorkout(recorded)) }
+                .onFailure { Log.w(TAG, "Couldn't save a draft", it) }
+        }
+    }
+
+    private fun Live.toWorkout(points: List<WorkoutPoint>) = Workout(
+        sport, startedAt, System.currentTimeMillis() / 1000, activeSeconds(),
+        distance.toFloat(), calories.toFloat(), ascent.toFloat(), points
+    )
 
     private suspend fun release() {
         runCatching { client(app).clearUpdateCallbackAsync(callback).await() }
@@ -339,15 +390,16 @@ object WorkoutRecorder {
             )
         }
         checkSplit(walked)
+        saveDraft()
         // Ended by the system, e.g. because another app started a workout
         if (state.isEnded) WorkoutService.finish(app)
     }
 
-    /** A buzz and a message for every kilometre. */
+    /** A buzz and a message for every kilometre or mile. */
     private fun checkSplit(walked: Double) {
         val live = _live.value
-        if (!live.sport.hasDistance || (walked / 1000).toInt() <= live.splits.size) return
-        val splits = synchronized(lock) { splitsOf(track.points) }
+        if (!live.sport.hasDistance || (walked / live.units.metres).toInt() <= live.splits.size) return
+        val splits = synchronized(lock) { splitsOf(track.points, live.units.metres) }
             .mapIndexed { index, seconds -> Split(index + 1, seconds) }
         if (splits.size <= live.splits.size) return
         _live.update { it.copy(splits = splits) }

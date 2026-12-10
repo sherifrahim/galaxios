@@ -6,6 +6,10 @@ import android.app.NotificationManager
 import com.watchbridge.notification.NotificationChannels
 import com.watchbridge.phone.PhoneLink
 import com.watchbridge.settings.SettingsManager
+import com.watchbridge.workout.WorkoutRecorder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class WatchBridgeApp : Application() {
 
@@ -24,6 +28,10 @@ class WatchBridgeApp : Application() {
         PhoneLink.init(this)
         createServiceChannel()
         NotificationChannels.createAll(this, vibrate = SettingsManager(this).isVibrationEnabled)
+        // A workout that was cut off when Android ended the app
+        CoroutineScope(Dispatchers.Default).launch {
+            if (WorkoutRecorder.recover(this@WatchBridgeApp) != null) PhoneLink.sendWorkouts()
+        }
     }
 
     private fun createServiceChannel() {

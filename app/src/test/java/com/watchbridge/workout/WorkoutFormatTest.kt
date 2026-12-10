@@ -35,7 +35,7 @@ class WorkoutFormatTest {
             WorkoutPoint(900, distance = 1000f, afterPause = true),
             WorkoutPoint(1500, distance = 3000f), WorkoutPoint(1600, distance = 3400f)
         )
-        assertEquals(listOf(300, 300, 300), workout.copy(points = points).splits())
+        assertEquals(listOf(300, 300, 300), workout.copy(points = points).splits(Units.KILOMETRES))
         assertEquals("5'32\"", formatPace(332.0))
         assertEquals("1:02:05", formatDuration(3725))
     }
