@@ -33,6 +33,15 @@
                                         },
                      "versions":  [
                                       {
+                                          "version":  "1.2.1",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-10",
+                                          "localizedDescription":  "**Watch**\n- The iPhone\u0027s battery is larger at the top of the app, and shows whether the iPhone is charging. Also on the iPhone tile and the watch face.\n- No more low battery warning while the iPhone is charging.\n\nUpdate both apps: the iPhone app tells the watch about charging. With an older iPhone app, the watch works it out from the level going up, a few minutes later.\n\nTested on an emulator and a simulator, not yet on a real watch and iPhone.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.2.1/Galaxios.ipa",
+                                          "size":  1047563,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
                                           "version":  "1.2.0",
                                           "buildVersion":  "1",
                                           "date":  "2026-12-10",
