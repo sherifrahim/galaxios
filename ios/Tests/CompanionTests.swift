@@ -176,6 +176,13 @@ final class MessageTests: XCTestCase {
         ])
     }
 
+    func testBattery() throws {
+        XCTAssertEqual(try json(Message.battery(isCharging: true)), ["t": "battery", "charging": true])
+        XCTAssertEqual(UIDevice.BatteryState.full.isPluggedIn, true)
+        XCTAssertEqual(UIDevice.BatteryState.unplugged.isPluggedIn, false)
+        XCTAssertNil(UIDevice.BatteryState.unknown.isPluggedIn)
+    }
+
     func testPictures() {
         XCTAssertEqual(Message.map(workout: 258, jpeg: bytes("ffd8")), bytes("4d 02010000 ffd8"))
         XCTAssertEqual(Message.preview(jpeg: bytes("ffd8")), bytes("50 ffd8"))

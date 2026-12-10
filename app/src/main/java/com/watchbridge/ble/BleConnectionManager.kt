@@ -14,9 +14,11 @@ import android.os.Looper
 import android.util.Log
 import com.watchbridge.ams.AmsConstants
 import com.watchbridge.ancs.AncsConstants
+import com.watchbridge.phone.PhoneBattery
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import no.nordicsemi.android.ble.BleManager
 import no.nordicsemi.android.ble.ConnectionPriorityRequest
 import java.util.UUID
@@ -80,9 +82,9 @@ class BleConnectionManager(
     private var amsEntityUpdateChar: BluetoothGattCharacteristic? = null
     private var amsEntityAttributeChar: BluetoothGattCharacteristic? = null
 
-    /** The iPhone's battery level in percent, or null when unknown (not connected). */
-    private val _phoneBattery = MutableStateFlow<Int?>(null)
-    val phoneBattery: StateFlow<Int?> = _phoneBattery.asStateFlow()
+    /** The iPhone's battery, or null when unknown (not connected). */
+    private val _phoneBattery = MutableStateFlow<PhoneBattery?>(null)
+    val phoneBattery: StateFlow<PhoneBattery?> = _phoneBattery.asStateFlow()
 
     /** The name the phone reports for itself over GATT, or null if it didn't say. */
     private val _phoneDeviceName = MutableStateFlow<String?>(null)
@@ -412,6 +414,9 @@ class BleConnectionManager(
             .enqueue()
     }
 
+    /** From the iPhone app, which knows. */
+    fun setPhoneCharging(charging: Boolean) = _phoneBattery.update { it?.copy(charging = charging) }
+
     /** Read the iPhone's battery level and follow its changes. Optional, like AMS. */
     private fun setupBattery() {
         val level = currentGatt?.getService(BATTERY_SERVICE_UUID)?.getCharacteristic(BATTERY_LEVEL_UUID)
@@ -421,7 +426,11 @@ class BleConnectionManager(
         }
 
         val onLevel = { bytes: ByteArray? ->
-            bytes?.firstOrNull()?.let { _phoneBattery.value = it.toInt() and 0xFF }
+            bytes?.firstOrNull()?.let { byte ->
+                val percent = byte.toInt() and 0xFF
+                _phoneBattery.update { it?.at(percent) ?: PhoneBattery(percent) }
+            }
+            Unit
         }
         setNotificationCallback(level).with { _, data -> onLevel(data.value) }
         readCharacteristic(level)

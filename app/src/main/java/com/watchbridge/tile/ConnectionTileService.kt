@@ -5,10 +5,13 @@ import android.app.Activity
 import android.content.Context
 import androidx.wear.protolayout.DeviceParametersBuilders.DeviceParameters
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
+import androidx.wear.tiles.EventBuilders
 import com.watchbridge.MainActivity
 import com.watchbridge.R
 import com.watchbridge.ble.BondManager
 import com.watchbridge.ble.ConnectionStateMachine.State
+import com.watchbridge.phone.PhoneBattery
+import com.watchbridge.phone.PhoneLink
 import com.watchbridge.service.PhoneSwitch
 import com.watchbridge.service.UseAndroidActivity
 import com.watchbridge.service.WatchBridgeService
@@ -17,9 +20,6 @@ import com.watchbridge.settings.SettingsManager
 /** The iPhone with its battery around it, and a button to reconnect or to use an Android phone. */
 class ConnectionTileService : GlanceTile() {
     companion object {
-        /** At or below this, the battery turns red. */
-        private const val LOW_BATTERY_PERCENT = 20
-
         fun requestUpdate(context: Context) = updateTile<ConnectionTileService>(context)
     }
 
@@ -27,7 +27,7 @@ class ConnectionTileService : GlanceTile() {
         val label: String, val detail: String, val color: Int, val button: String, val target: Class<out Activity>
     )
 
-    override val icons = listOf(R.drawable.ic_phone)
+    override val icons = listOf(R.drawable.ic_phone, R.drawable.ic_flash)
 
     override fun content(device: DeviceParameters, tapped: String): LayoutElement {
         val status = currentStatus()
@@ -37,15 +37,15 @@ class ConnectionTileService : GlanceTile() {
         } else null
         val color = when {
             battery == null -> status.color
-            battery <= LOW_BATTERY_PERCENT -> RED
+            battery.isLow -> RED
             else -> GREEN
         }
         return ring(
-            (battery ?: 0) / 100f, color,
+            (battery?.level ?: 0) / 100f, color,
             column(
                 icon(R.drawable.ic_phone, 28f),
                 space(3f),
-                text(if (battery != null) "$battery%" else status.label, if (battery != null) 30f else 19f, bold = true),
+                if (battery != null) level(battery) else text(status.label, 19f, bold = true),
                 text(if (battery != null) phoneName() else status.detail, 13f, GRAY, lines = 2),
                 space(8f),
                 capsule(status.button, if (battery != null) PLATTER else BLUE, open(status.target))
@@ -53,6 +53,15 @@ class ConnectionTileService : GlanceTile() {
             open(MainActivity::class.java, "app")
         )
     }
+
+    private fun level(battery: PhoneBattery): LayoutElement {
+        val percent = text("${battery.level}%", 30f, bold = true)
+        val status = battery.status ?: return percent
+        return column(percent, row(icon(R.drawable.ic_flash, 13f, GREEN), space(2f), text(status, 13f, GREEN)))
+    }
+
+    /** It may have been plugged in since the iPhone last said something. */
+    override fun onTileEnterEvent(requestParams: EventBuilders.TileEnterEvent) = PhoneLink.askBattery()
 
     /** As on the watch's Bluetooth, or what the phone calls itself. */
     @SuppressLint("MissingPermission")

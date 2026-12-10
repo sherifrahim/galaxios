@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -72,10 +73,10 @@ class WatchBridgeService : Service() {
         /** Out of reach for this long means left behind, not just the other room. */
         private const val LEFT_BEHIND_MS = 2 * 60_000L
 
-        /** Alert when the iPhone's battery drops to this level... */
-        private const val PHONE_BATTERY_LOW_PERCENT = 20
-        /** ...and again only after it has recovered past this (hysteresis, not spam). */
+        /** Alert again only after the iPhone's battery has recovered past this (hysteresis, not spam). */
         private const val PHONE_BATTERY_RESET_PERCENT = 25
+        /** How long the iPhone app may take to say whether it is charging. */
+        private const val PHONE_BATTERY_ANSWER_MS = 4_000L
 
         /** How often the watchdog checks for a silently dead background connect. */
         private const val WATCHDOG_INTERVAL_MS = 60_000L
@@ -334,21 +335,35 @@ class WatchBridgeService : Service() {
         serviceScope.launch { HealthRecorder.apply(this@WatchBridgeService) }
 
         // The connection tile shows the iPhone's battery
-        var phoneBatteryAlerted = false
         serviceScope.launch {
-            connMgr.phoneBattery.collect { level ->
+            connMgr.phoneBattery.collect {
                 ConnectionTileService.requestUpdate(this@WatchBridgeService)
                 Complications.update(this@WatchBridgeService)
-
-                // Buzz once when the phone's battery drops low, so it can be charged
-                // before notifications stop arriving
+            }
+        }
+        // Not known yet, or worked out from the level: the iPhone app knows for sure
+        serviceScope.launch {
+            connMgr.phoneBattery.filterNotNull().map { it.charging }.distinctUntilChanged()
+                .collect { PhoneLink.askBattery() }
+        }
+        // Buzz once when the phone's battery drops low, so it can be charged
+        // before notifications stop arriving
+        var phoneBatteryAlerted = false
+        serviceScope.launch {
+            connMgr.phoneBattery.collectLatest { battery ->
                 when {
-                    level == null || level >= PHONE_BATTERY_RESET_PERCENT ->
+                    battery == null || battery.level >= PHONE_BATTERY_RESET_PERCENT -> phoneBatteryAlerted = false
+                    battery.isCharging -> {
                         phoneBatteryAlerted = false
-                    level <= PHONE_BATTERY_LOW_PERCENT && !phoneBatteryAlerted -> {
+                        getSystemService(android.app.NotificationManager::class.java)
+                            .cancel(PHONE_BATTERY_NOTIFICATION_ID)
+                    }
+                    battery.isLow && !phoneBatteryAlerted -> {
+                        // It may be charging already: give the iPhone app a moment to say so
+                        if (battery.charging == null) delay(PHONE_BATTERY_ANSWER_MS)
                         phoneBatteryAlerted = true
                         if (settings.isPhoneBatteryAlertEnabled && !PhoneSwitch.isAndroid(this@WatchBridgeService)) {
-                            showPhoneBatteryAlert(level)
+                            showPhoneBatteryAlert(battery.level)
                         }
                     }
                 }

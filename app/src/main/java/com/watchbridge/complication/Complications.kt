@@ -24,6 +24,7 @@ import com.watchbridge.health.HealthStore
 import com.watchbridge.health.HealthSummary
 import com.watchbridge.phone.Agenda
 import com.watchbridge.phone.Condition
+import com.watchbridge.phone.PhoneBattery
 import com.watchbridge.phone.PhoneLink
 import com.watchbridge.service.WatchBridgeService
 import com.watchbridge.ui.FindPhoneActivity
@@ -66,16 +67,18 @@ class PhoneBatteryComplication : PhoneComplication() {
     override fun data(type: ComplicationType) =
         WatchBridgeService.connectionManager?.phoneBattery?.value?.let { battery(type, it) }
 
-    override fun getPreviewData(type: ComplicationType) = battery(type, 82)
+    override fun getPreviewData(type: ComplicationType) = battery(type, PhoneBattery(82))
 
-    private fun battery(type: ComplicationType, level: Int): ComplicationData? {
-        val description = text("iPhone battery $level percent")
+    private fun battery(type: ComplicationType, battery: PhoneBattery): ComplicationData? {
+        val description = text(battery.description)
+        val label = text("${battery.level}%")
+        val icon = image(if (battery.isCharging) R.drawable.ic_phone_charging else R.drawable.ic_phone)
         val tap = open(Intent(this, FindPhoneActivity::class.java))
         return when (type) {
-            ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(level.toFloat(), 0f, 100f, description)
-                .setText(text("$level%")).setMonochromaticImage(image(R.drawable.ic_phone)).setTapAction(tap).build()
-            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(text("$level%"), description)
-                .setMonochromaticImage(image(R.drawable.ic_phone)).setTapAction(tap).build()
+            ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(battery.level.toFloat(), 0f, 100f, description)
+                .setText(label).setMonochromaticImage(icon).setTapAction(tap).build()
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(label, description)
+                .setMonochromaticImage(icon).setTapAction(tap).build()
             else -> null
         }
     }

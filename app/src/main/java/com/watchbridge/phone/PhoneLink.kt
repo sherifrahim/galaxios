@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import com.watchbridge.complication.Complications
 import com.watchbridge.health.HealthGattServer
+import com.watchbridge.service.WatchBridgeService
 import com.watchbridge.tile.ActivityTileService
 import com.watchbridge.tile.TodayTileService
 import com.watchbridge.workout.WorkoutFormat
@@ -129,6 +130,11 @@ object PhoneLink {
 
     fun refreshWeather() = send("weather")
 
+    /** Is the iPhone charging? Answered at once, also when its app is closed. */
+    fun askBattery() {
+        if (connected.value) send("battery")
+    }
+
     fun completeReminder(id: String) {
         _agenda.value = _agenda.value?.let { it.copy(reminders = it.reminders.filterNot { todo -> todo.id == id }) }
         send("done") { put("id", id) }
@@ -240,6 +246,7 @@ object PhoneLink {
             "ack" -> WorkoutStore.get(app).markSynced(json.getLong("id"))
             "find" -> if (json.getBoolean("on")) WatchRinger.start(app) else WatchRinger.stop(app)
             "ringing" -> _phoneRinging.value = json.getBoolean("on")
+            "battery" -> WatchBridgeService.connectionManager?.setPhoneCharging(json.getBoolean("charging"))
             "dnd" -> {
                 DoNotDisturb.set(app, json.getBoolean("on"))
                 sendState()

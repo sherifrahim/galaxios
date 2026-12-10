@@ -47,6 +47,7 @@ final class Companion: ObservableObject {
     private var sharedSteps: StepsSnapshot?
     private var stepsReloadedAt = Date.distantPast
     private var toldUnits: String?
+    private var toldCharging: Bool?
     /// Asked for while the watch was away: told to it when it's back.
     private var waitingDoNotDisturb: Bool?
     private var wantsCamera = false
@@ -64,9 +65,9 @@ final class Companion: ObservableObject {
         }
         #endif
         library = WorkoutLibrary(folder: WorkoutLibrary.defaultFolder)
-        link.onReady = { [weak self] in self?.hello(); self?.supply() }
+        link.onReady = { [weak self] in self?.hello(); self?.tellBattery(always: true); self?.supply() }
         link.onMessage = { [weak self] in self?.receive($0) }
-        link.onStatus = { [weak self] in self?.wakeUp() }
+        link.onStatus = { [weak self] in self?.tellBattery(); self?.wakeUp() }
         link.onChange = { [weak self] in self?.watchChanged(from: $0, to: $1) }
         link.onRecords = { [weak self] in self?.shareSteps() }
         weather.onUpdate = { [weak self] in self?.link.send($0) }
@@ -75,6 +76,10 @@ final class Companion: ObservableObject {
         camera.canSendPreview = { [weak self] in self?.link.isIdle == true }
         camera.onPreview = { [weak self] in self?.link.send(Message.preview(jpeg: $0), fast: true) }
         camera.$state.removeDuplicates().sink { [weak self] in self?.tellCamera($0) }.store(in: &subscriptions)
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.tellBattery() }.store(in: &subscriptions)
         WatchActions.findWatch = { [weak self] on in await self?.findWatchWhenNear(on) ?? false }
         WatchActions.setDoNotDisturb = { [weak self] on in self?.setDoNotDisturb(on) }
     }
@@ -87,6 +92,13 @@ final class Companion: ObservableObject {
             "maxHR": maxHeartRate, "fresh": library.isNew, "units": units, "goal": stepGoal
         ]))
         if isSent { toldUnits = units }
+    }
+
+    /// Charging or not. The watch gets the level from iOS itself, and asks for this when someone looks.
+    private func tellBattery(always: Bool = false) {
+        guard let isCharging = UIDevice.current.batteryState.isPluggedIn, always || isCharging != toldCharging,
+              link.send(Message.battery(isCharging: isCharging)) else { return }
+        toldCharging = isCharging
     }
 
     private func supply() {
@@ -146,6 +158,8 @@ final class Companion: ObservableObject {
             if json["on"] as? Bool == true { finder.start() } else { finder.stop() }
         case "weather":
             weather.refresh(olderThan: 600)
+        case "battery":
+            tellBattery(always: true)
         case "done":
             if let id = json["id"] as? String { agenda.complete(id) }
         case "state":

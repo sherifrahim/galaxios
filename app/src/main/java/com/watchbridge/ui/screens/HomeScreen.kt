@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +24,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +40,7 @@ import com.watchbridge.ble.ConnectionStateMachine.State
 import com.watchbridge.health.HealthStore
 import com.watchbridge.health.HealthSummary
 import com.watchbridge.phone.Agenda
+import com.watchbridge.phone.PhoneBattery
 import com.watchbridge.phone.PhoneLink
 import com.watchbridge.phone.Weather
 import com.watchbridge.service.PhoneSwitch
@@ -78,7 +82,7 @@ fun HomeScreen(
     val media by (WatchBridgeService.mediaManager?.state ?: noMedia).collectAsState()
     val notStarted = remember { MutableStateFlow(State.IDLE) }
     val state by (WatchBridgeService.stateMachine?.state ?: notStarted).collectAsState()
-    val unknown = remember { MutableStateFlow<Int?>(null) }
+    val unknown = remember { MutableStateFlow<PhoneBattery?>(null) }
     val battery by (WatchBridgeService.connectionManager?.phoneBattery ?: unknown).collectAsState()
     val weather by PhoneLink.weather.collectAsState()
     val agenda by PhoneLink.agenda.collectAsState()
@@ -180,22 +184,37 @@ private fun statusOf(state: State, usingAndroid: Boolean): Status {
     }
 }
 
-/** The iPhone with its battery around it. */
+/** The iPhone with its battery around it, like the Batteries widget of iOS. */
 @Composable
-private fun PhoneHeader(status: Status, battery: Int?) {
+private fun PhoneHeader(status: Status, battery: PhoneBattery?) {
     Column(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val color = when {
             battery == null -> status.color
-            battery <= 20 -> SystemColors.Red
+            battery.isLow -> SystemColors.Red
             else -> SystemColors.Green
         }
-        Ring((battery ?: 0) / 100f, color, Modifier.size(52.dp), 5.dp) {
-            if (status.busy) Spinner(size = 24.dp)
-            else Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(24.dp), tint = Color.White)
+        Box(
+            if (battery == null) Modifier
+            else Modifier.clearAndSetSemantics { contentDescription = battery.description },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Ring((battery?.level ?: 0) / 100f, color, Modifier.size(60.dp), 6.dp) {
+                if (status.busy) Spinner(size = 26.dp)
+                else Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(28.dp), tint = Color.White)
+            }
+            // On the ring, with the ring cut away around it
+            if (battery?.isCharging == true) Box(
+                Modifier.offset(y = (-5).dp).size(17.dp).background(Color.Black, CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Icon(painterResource(R.drawable.ic_flash), null, Modifier.size(16.dp), tint = color) }
         }
-        Text(status.text, style = MaterialTheme.typography.title2, modifier = Modifier.padding(top = 6.dp))
-        val detail = listOfNotNull(status.detail, battery?.let { "$it%" }).joinToString(" · ")
-        if (detail.isNotEmpty()) Detail(detail)
+        if (battery == null) {
+            Text(status.text, style = MaterialTheme.typography.title2, modifier = Modifier.padding(top = 6.dp))
+            if (status.detail != null) Detail(status.detail)
+        } else {
+            Text("${battery.level}%", style = NumberStyle, modifier = Modifier.padding(top = 5.dp))
+            Detail("${status.text} · ${battery.status ?: status.detail}")
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// What the apps tell each other: JSON with its kind in "t", or a letter and raw bytes for
 /// something larger. Must match PhoneLink.kt.
@@ -16,6 +16,9 @@ enum Message {
         data.append(little: id)
         return data + jpeg
     }
+
+    /// The iPhone's own battery.
+    static func battery(isCharging: Bool) -> Data { json("battery", ["charging": isCharging]) }
 
     static func preview(jpeg: Data) -> Data { Data("P".utf8) + jpeg }
 
@@ -52,4 +55,15 @@ struct Forecast: Equatable {
     var at: Int
     var temperature: Int, feelsLike: Int, code: Int, isDay: Bool, high: Int, low: Int
     var hours: [Hour], days: [Day]
+}
+
+extension UIDevice.BatteryState {
+    /// Nil when iOS doesn't say, as in the simulator.
+    var isPluggedIn: Bool? {
+        switch self {
+        case .charging, .full: true
+        case .unplugged: false
+        default: nil
+        }
+    }
 }

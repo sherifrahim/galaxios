@@ -19,6 +19,7 @@ import com.watchbridge.ams.AmsMediaManager
 import com.watchbridge.ble.BleConnectionManager
 import com.watchbridge.ble.BondManager
 import com.watchbridge.ble.ConnectionStateMachine
+import com.watchbridge.phone.PhoneBattery
 import com.watchbridge.service.WatchBridgeService
 import com.watchbridge.settings.SettingsManager
 import com.watchbridge.ui.screens.HealthScreen
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * Debug builds only: any screen or tile, as it looks with an iPhone connected.
  * `adb shell am start -n com.watchbridge.debug/com.watchbridge.GalleryActivity --es show home`
+ * Add `--ei battery 15 --ez charging true` for another iPhone battery.
  */
 class GalleryActivity : ComponentActivity() {
     private var tile: TileUiClient? = null
@@ -103,7 +105,8 @@ class GalleryActivity : ComponentActivity() {
 
     private fun pretendConnected() {
         val connection = BleConnectionManager(this)
-        connection.flow<Int?>("_phoneBattery").value = 82
+        connection.flow<PhoneBattery?>("_phoneBattery").value =
+            PhoneBattery(intent.getIntExtra("battery", 82), intent.getBooleanExtra("charging", false))
         val media = AmsMediaManager(connection)
         media.flow<AmsMediaManager.MediaState>("_state").value = AmsMediaManager.MediaState(
             available = true, playerName = "Music", isPlaying = true, playbackRate = 1f, elapsedSeconds = 74f,

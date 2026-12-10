@@ -22,6 +22,7 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.watchbridge.ble.BondManager
 import com.watchbridge.call.WatchCalls
 import com.watchbridge.ble.ConnectionStateMachine
+import com.watchbridge.phone.PhoneLink
 import com.watchbridge.service.PhoneSwitch
 import com.watchbridge.service.WatchBridgeService
 import com.watchbridge.settings.SettingsManager
@@ -151,6 +152,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        PhoneLink.askBattery()
         if (WatchBridgeService.isRunning) {
             val sm = WatchBridgeService.stateMachine
             if (sm?.state?.value == ConnectionStateMachine.State.IDLE) {

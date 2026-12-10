@@ -9,7 +9,7 @@ The watch app alone brings notifications, calls and music. The iPhone app is opt
 | Notifications from every iPhone app | Replying to messages (iOS only allows that on Apple Watch) |
 | Calls: answer and talk on the watch | Starting a call from the watch |
 | Music: track, play/pause, skip, volume | ECG, blood pressure, sleep stages and blood oxygen: Samsung keeps those to its own app |
-| Camera remote, iPhone battery level | Galaxy Wearable features, such as changing watch settings from the phone |
+| Camera remote, iPhone battery level and charging | Galaxy Wearable features, such as changing watch settings from the phone |
 | Reconnecting by itself | |
 | Steps, distance, floors, heart rate and sleep times, with the iPhone app | |
 | Watch battery, steps and training widgets, with the iPhone app | |
@@ -109,6 +109,7 @@ The Android phone connects through Galaxy Wearable as usual. The switch doesn't 
 
 - **Tiles:** swipe left from the watch face and add Activity, Today, Now Playing, Rest Timer or iPhone.
 - **Watch face:** steps, heart rate, the iPhone's battery, the weather and the next event can be shown on faces with room for them.
+- **The iPhone's battery:** at the top of Galaxios, on the iPhone tile and on the watch face, with a bolt while it charges. The watch asks the iPhone app whether it is charging when you open Galaxios or the tile. Without the iPhone app it can only tell from the level going up, so the bolt comes a few minutes late.
 - **Quiet an app:** Galaxios > **Settings > Notifications > Apps**. An app is listed once it has sent something.
 
 ## Battery

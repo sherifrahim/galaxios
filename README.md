@@ -23,6 +23,7 @@ Samsung's newer watches officially don't work with an iPhone. Galaxios is two ap
 - Steps, distance, floors, heart rate and sleep times, saved to Apple Health, with a daily step goal and trends.
 - Workouts with GPS: maps, pace and heart rate graphs, splits, zones, records, and GPX export. In kilometres or miles.
 - Weather, calendar and reminders on the watch.
+- The iPhone's battery on the watch, and whether it is charging: in the app, on a tile and on the watch face.
 - Find the iPhone from the watch, and the watch from the iPhone, also with Siri.
 - See through the iPhone's camera on the watch.
 - The watch goes quiet with your iPhone's Focus.
