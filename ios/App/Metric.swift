@@ -41,7 +41,8 @@ enum Metric: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .steps, .energy, .floors, .distance: .orange
+        case .steps: .move
+        case .energy, .floors, .distance: .orange
         case .heartRate: .pink
         case .sleep: .teal
         }

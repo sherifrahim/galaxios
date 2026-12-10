@@ -64,10 +64,8 @@ struct MetricView: View {
                     if before > 0 {
                         let change = (recent - before) / before
                         LabeledContent("Change") {
-                            Label(
-                                abs(change).formatted(.percent.precision(.fractionLength(0))),
-                                systemImage: abs(change) < 0.005 ? "equal" : change > 0 ? "arrow.up" : "arrow.down"
-                            )
+                            let symbol = abs(change) < 0.005 ? "equal" : change > 0 ? "arrow.up" : "arrow.down"
+                            Text("\(Image(systemName: symbol)) \(abs(change).formatted(.percent.precision(.fractionLength(0))))")
                         }
                     }
                 }

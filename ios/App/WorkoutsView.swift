@@ -261,13 +261,15 @@ struct RecordsView: View {
 
     var body: some View {
         List {
-            Picker("Sport", selection: $isRunning) {
-                Text("Running").tag(true)
-                Text("Cycling").tag(false)
+            Section {
+                Picker("Sport", selection: $isRunning) {
+                    Text("Running").tag(true)
+                    Text("Cycling").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             }
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
             if let records, records.isEmpty {
                 Text("Your best times and longest distances show up here.").foregroundStyle(.secondary)
             }

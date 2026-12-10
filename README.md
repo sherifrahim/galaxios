@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/icon.png" width="120" alt=""></p>
 <h1 align="center">Galaxios</h1>
 <p align="center"><b>Galaxy Watch, meet iPhone.</b><br>Use a Samsung Galaxy Watch 4 or newer with an iPhone. Free and open source.</p>
-<p align="center"><img src="docs/hero.png" width="100%" alt="Galaxios on a Galaxy Watch and an iPhone: weather, a workout with its route, and the training summary"></p>
+<p align="center"><img src="docs/hero.png" width="100%" alt="Galaxios on a Galaxy Watch and an iPhone: the connected iPhone, a run in progress, the daily summary and a route"></p>
 
 Samsung's newer watches officially don't work with an iPhone. Galaxios is two apps that make them: one on the watch, which is enough for notifications, calls and music, and an optional one on the iPhone for everything else.
 
