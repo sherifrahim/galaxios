@@ -27,7 +27,7 @@ if (-not (Test-Path $Apk)) { Stop-WithMessage "The app file is missing: $Apk`nBu
 # Connected watches. adb can list one watch twice (by address and by name), so each is counted once
 function Get-Watch {
     $serials = & $Adb devices | Select-Object -Skip 1 |
-        Where-Object { $_ -match '^(\S+)\s+device$' } | ForEach-Object { ($_ -split '\s+')[0] }
+        Where-Object { $_ -match '^(.+?)\s+device$' } | ForEach-Object { $_ -replace '\s+device$' }
     $seen = @{}
     @($serials | Where-Object { (& $Adb -s $_ shell getprop ro.build.characteristics) -match 'watch' } |
         Where-Object {
