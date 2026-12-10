@@ -106,7 +106,16 @@ With a free Apple ID, Apple lets an app run for 7 days. Auto Refresh renews it w
 
 **5. Add Galaxios.** Under **Sources**, add `https://raw.githubusercontent.com/sherifrahim/galaxios/main/apps.json` and install Galaxios from there. If it asks about extensions, choose **Keep App Extensions (Register App ID for Each Extension)**: that's the widget.
 
-**From then on**, SideStore tells you about new versions, and you tap **Update** under **My Apps**. It tries to renew both apps in the background, but iOS decides when. Look at **My Apps** once or twice a week, and tap **Refresh All** when only a few days are left. Don't use Impactor for these apps any more, and turn its **Auto Refresh** off for them: it would sign them with another certificate.
+**6. Let it renew by itself.** SideStore has a **Background Refresh** switch, but we haven't seen it do anything. A daily shortcut does work. In the iPhone's **Shortcuts** app (these are the steps on iOS 27), tap **+**, then **Edit**, and add these actions in this order:
+
+1. **Start Clash**
+2. **Wait**, set to 10 seconds
+3. **Refresh All Apps**, the one from SideStore. Tap the arrow next to it and turn **Show When Run** off.
+
+Tap play once to try it. Then add **Automation > Time of Day** to the same shortcut, with a time when the iPhone is at home on Wi-Fi and **Repeat** on **Every Day**. Leave **Automation** on. On older iOS versions, make the shortcut first and then run it from the **Automation** tab, with **Run Immediately**. You can see every run under **Settings > View Refresh Attempts** in SideStore.
+
+**From then on**, SideStore shows new versions under **My Apps**, where you tap **Update**. Both apps start again at 7 days with every daily run, so a missed night doesn't matter. Don't use Impactor for these apps any more: it would sign them with another certificate. To turn its **Auto Refresh** off, click its icon next to the Windows clock, then **Auto-Refresh Apps > the app > Forget App**, for both apps.
+
 
 If **Apple Health** can't be turned on afterwards, Apple hasn't allowed it for your copy yet. Installing Galaxios with Impactor first, as above, takes care of that.
 
