@@ -114,6 +114,7 @@ The watch and the iPhone talk about 8 times a second when there is nothing to se
 - **Pairing fails or loops:** forget Galaxios on the iPhone and the iPhone on the watch, then pair again.
 - **Calls don't ring on the watch:** see step 3.4.
 - **Stops after a while:** check Sleeping apps again (step 2).
+- **A crossed-out phone on the watch face:** that is the Android phone the watch was set up with, not the iPhone. In the watch's **Settings**, under **Advanced > Status indicators**, choose the option that slides them in and out: they then show for a moment only. This goes for the charging and Do Not Disturb icons too.
 - **Anything else:** with the watch still connected to this PC, save a log and read it before sharing it, because it can contain notification text:
 
 ```powershell
