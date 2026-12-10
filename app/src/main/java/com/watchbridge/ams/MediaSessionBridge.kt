@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
  * - the watch's own media controls (and anything else that reads media sessions) show the
  *   track and control it — play/pause, skip and volume all go back to the phone;
  * - a media notification with an Ongoing Activity puts a music icon at the bottom of the
- *   watch face while something plays, which opens Music Control.
+ *   watch face while something plays, which opens Now Playing.
  */
 class MediaSessionBridge(private val context: Context, private val media: AmsMediaManager) {
 

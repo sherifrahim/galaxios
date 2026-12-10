@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowInsets
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,6 +29,7 @@ import com.watchbridge.ui.screens.OnboardingScreen
 import com.watchbridge.ui.screens.PairingScreen
 import com.watchbridge.ui.screens.ReadyScreen
 import com.watchbridge.ui.screens.SettingsScreen
+import com.watchbridge.ui.screens.WeatherScreen
 import com.watchbridge.ui.screens.WorkoutSummaryScreen
 import com.watchbridge.ui.theme.WatchBridgeTheme
 import com.watchbridge.workout.Sport
@@ -64,6 +66,13 @@ class GalleryActivity : ComponentActivity() {
         tile = TileUiClient(context, service, frame).also { it.connect() }
     }
 
+    /** A phone-sized emulator has bars that a watch doesn't. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        window.setDecorFitsSystemWindows(false)
+        window.insetsController?.hide(WindowInsets.Type.systemBars())
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         tile?.close()
@@ -80,6 +89,7 @@ class GalleryActivity : ComponentActivity() {
         when (name) {
             "home" -> HomeScreen({}, {}, {}, {}, {}, {})
             "welcome" -> OnboardingScreen { }
+            "weather" -> WeatherScreen()
             "pair" -> PairingScreen({}, {}, {})
             "settings" -> SettingsScreen(SettingsManager(this))
             "health" -> HealthScreen()

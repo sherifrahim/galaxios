@@ -12,7 +12,7 @@ The watch app alone brings notifications, calls and music. The iPhone app is opt
 | Camera remote, iPhone battery level | Galaxy Wearable features, such as changing watch settings from the phone |
 | Reconnecting by itself | |
 | Steps, distance, floors, heart rate and sleep times, with the iPhone app | |
-| Watch battery and training widgets, with the iPhone app | |
+| Watch battery, steps and training widgets, with the iPhone app | |
 | Workouts with GPS, maps, graphs, splits and records | Uploading to Strava by itself: export a workout as GPX and upload that |
 | Weather, calendar and reminders on the watch, with the iPhone app | |
 | Find the iPhone from the watch, and the watch from the iPhone | |
@@ -39,6 +39,8 @@ Open PowerShell in this folder and run:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install-watch.ps1
 ```
+
+To update from version 1.1, run it again: in that version, opening Settings on the watch closes the app, so it can't update itself. From 1.2 on, updates are on the watch under **Settings > Software Update**.
 
 It says what to tap on the watch, installs `Galaxios.apk`, allows Bluetooth, notifications and calls, and exempts the app from battery saving.
 
@@ -90,7 +92,7 @@ New versions then show up in SideStore, and it renews both apps before the 7 day
 
 1. Open Galaxios, allow Bluetooth, and turn on **Apple Health** at the bottom.
 2. Add the widget: hold the Home Screen, tap **Edit > Add Widget** and search for Galaxios.
-3. In the **Watch** tab, turn on what you want on the watch: **Weather** and **Calendar and Reminders**. Allow notifications there too, for Find iPhone. Weather sends your location, rounded to about a kilometre, to Open-Meteo.com.
+3. In the **Watch** tab, turn on what you want on the watch: **Weather** and **Calendar and Reminders**. Allow notifications there too, for Find iPhone and the battery and goal alerts. Your daily step goal is there as well, and shows on the watch. Weather sends your location, rounded to about a kilometre, to Open-Meteo.com.
 4. To silence the watch with the iPhone: **Settings > Focus**, pick a Focus, **Add Filter > Galaxios**. To find the watch, say "Find my watch with Galaxios" to Siri, or add the control in Control Centre (iOS 18 and newer).
 
 Don't swipe the app away in the app switcher: iOS then stops it from updating in the background until you open it again.
@@ -102,6 +104,12 @@ Your iPhone counts steps too. Apple Health doesn't add the two together: to pref
 On the watch, in Galaxios, tap **Switch to Android**. The iPhone stays connected but goes quiet: no notifications, Galaxios call screens or music from it. **Switch to iPhone** brings them back at once, without pairing. The Galaxios tile has the same button.
 
 The Android phone connects through Galaxy Wearable as usual. The switch doesn't turn that connection on or off.
+
+## On the watch
+
+- **Tiles:** swipe left from the watch face and add Activity, Today, Now Playing, Rest Timer or iPhone.
+- **Watch face:** steps, heart rate, the iPhone's battery, the weather and the next event can be shown on faces with room for them.
+- **Quiet an app:** Galaxios > **Settings > Notifications > Apps**. An app is listed once it has sent something.
 
 ## Battery
 

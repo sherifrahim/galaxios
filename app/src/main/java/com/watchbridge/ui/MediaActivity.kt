@@ -20,7 +20,7 @@ import com.watchbridge.ui.theme.WatchBridgeTheme
 import kotlinx.coroutines.delay
 
 /**
- * The "Music Control" launcher icon: a second entry in the app list that opens straight
+ * The "Now Playing" launcher icon: a second entry in the app list that opens straight
  * into the media controls. Same app and process as Galaxios, just its own task.
  */
 class MediaActivity : ComponentActivity() {
