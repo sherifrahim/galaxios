@@ -46,7 +46,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/screens"
+          # The sample data runs up to now: make it early evening, so that there is a day of it
+          OFF=$(( 18 - 10#$(date -u +%H) ))
+          [ $OFF -ge 0 ] && ZONE="Etc/GMT-$OFF" || ZONE="Etc/GMT+$(( -OFF ))"
+          [ $OFF -gt 14 ] && ZONE="Etc/GMT+$(( 24 - OFF ))"
+          sudo systemsetup -settimezone "$ZONE" 2>/dev/null || sudo ln -sf "/var/db/timezone/zoneinfo/$ZONE" /etc/localtime
+          date
+          xcrun simctl shutdown "$SIM" || true
           xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl status_bar "$SIM" override --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularMode active --cellularBars 4
           xcrun simctl install "$SIM" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/Galaxios.app"
           for look in light dark; do
             xcrun simctl ui "$SIM" appearance $look
