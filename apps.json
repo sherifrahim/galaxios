@@ -33,6 +33,15 @@
                                         },
                      "versions":  [
                                       {
+                                          "version":  "1.2.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-10",
+                                          "localizedDescription":  "**Watch**\n- A new design on every screen and tile, closer to the iPhone app.\n- A new Activity tile, and your steps and heart rate for watch faces that can show them.\n- Choose which iPhone apps may notify you: Settings \u003e Notifications \u003e Apps.\n- Distances in kilometres or miles, as your iPhone is set.\n- A workout is kept if the app stops while it is running.\n\n**iPhone**\n- A daily step goal, trends against the week before, and an estimated resting heart rate.\n- Notifications when the watch\u0027s battery is low or full, and when you reach your goal.\n- A steps widget, shortcuts for the watch\u0027s battery and your steps, and an export of all your data.\n- Less work in the background for each sync.\n\n**Fixed**\n- Opening Settings on the watch closed the app, so 1.1 can\u0027t update itself. Install this version from the computer once with `install-watch.ps1`; updates from the watch should work from here on.\n\nThe new parts were tested on an emulator and a simulator, not yet on a real watch and iPhone.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.2.0/Galaxios.ipa",
+                                          "size":  1045248,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
                                           "version":  "1.1.0",
                                           "buildVersion":  "1",
                                           "date":  "2026-12-10",
