@@ -78,17 +78,37 @@ With a free Apple ID, Apple lets an app run for 7 days. Auto Refresh renews it w
 
 ### Update it without the PC
 
-[SideStore](https://sidestore.io) installs and renews apps on the iPhone itself. It counts as one of the 3 apps. **This way is new here and not tried out yet.**
+[SideStore](https://sidestore.io) installs and renews apps on the iPhone itself. It counts as one of the 3 apps. You need the PC once, to put SideStore on the iPhone. Tried on 11 December 2026 with SideStore 0.7.0-alpha and iOS 27.2: it renewed itself and installed and renewed Galaxios, and the data stayed. It's still an alpha, so parts of this may change.
 
-**Apple removed LocalDevVPN from the App Store in December 2026.** If you had it before, you can still download it again from your purchases. Without it, SideStore can't install or renew anything, so use Impactor for now.
+**1. Let the iPhone reach itself.** SideStore used LocalDevVPN for this, which Apple removed from the App Store in December 2026. If you had it before, you can download it again from your purchases. Otherwise the free app **Clash** does the same with a small module. You don't need a server or a profile.
 
-1. On the iPhone, open **LocalDevVPN** and tap **Connect**. It only connects the iPhone to itself; SideStore needs it, and Wi-Fi, whenever it installs something.
-2. Download SideStore's `.ipa` from [sidestore.io](https://sidestore.io) and install it with Impactor, like Galaxios above. Impactor also gives it the pairing file it needs.
-3. Allow it under **VPN & Device Management**, open it and sign in with the **same Apple ID** as in Impactor. That way it updates the Galaxios you have, and your data stays. If it asks to replace the signing certificate, it has to, and Impactor can't renew your apps from then on.
-4. In **My Apps**, tap the number of days next to SideStore to renew it once.
-5. Under **Sources**, add `https://raw.githubusercontent.com/sherifrahim/galaxios/main/apps.json`, then install Galaxios from there.
+1. Install [Clash](https://apps.apple.com/app/id6794257189) from the App Store. Open **Profile Center > Modules > Add Module > Link** and add this. It only sends the address 10.7.0.1 back to your iPhone:
+   ```
+   https://raw.githubusercontent.com/barismd/BariStore/97f58e12318322518e6c894f1d70522975bb38e8/docs/loopback.sgmodule
+   ```
+2. Switch the module on, leave the mode on **Rule**, tap **START** and allow the VPN. It has to run whenever SideStore installs or renews something, and the iPhone has to be on Wi-Fi.
 
-New versions then show up in SideStore, and it renews both apps before the 7 days are over. If **Apple Health** stops working afterwards, install Galaxios once more with Impactor: SideStore doesn't ask Apple for Health by itself, but should keep it once Impactor has.
+**2. Install SideStore.** Download its `.ipa` from [sidestore.io](https://sidestore.io) and install it with Impactor, like Galaxios above. Then, in Impactor's **Utilities**, turn on **Use Remote Pairing (17.4+)** and choose **Install Pairing** for SideStore. Allow SideStore under **VPN & Device Management** on the iPhone and open it.
+
+**3. Connect it.** In SideStore, under **Settings > Connection Config**, turn **Use Local VPN** off, enter the Device IP `10.7.0.1` and the RemotePair Port `49152`, and tap **Confirm**. Close SideStore in the app switcher and open it again. **Settings > Health Check** should now be green. If the iPhone isn't reachable, restart it and start Clash again.
+
+**4. Sign in** with the **same Apple ID** as in Impactor, so that it updates the Galaxios you have.
+
+- **If you get error 503**, Apple is refusing the name SideStore gives itself ([known problem](https://github.com/SideStore/SideStore/issues/1745)). Under **Settings > User Customizations**, turn **On-Device Anisette** off. Under **Anisette Client Configuration**, enter the two lines below and tap **Save Overrides**. Then tap **Reset adi.pb**, keep the header customizations, choose **jkcoxson** under **Settings > Anisette Servers**, restart SideStore and sign in again. That server belongs to the developer of LocalDevVPN, not to Apple. Apple then lists a MacBook Pro among your devices: leave it there.
+  ```
+  <MacBookPro13,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>
+  ```
+  ```
+  akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0
+  ```
+- **It asks to revoke the old certificate.** With a free Apple ID it has to. Apps you installed with Impactor or AltServer may stop opening until you install them again, and this can't be undone.
+- **Then tap Revoke and Resign Now.** SideStore closes. Open it again and sign in once more: it signs you out the first time after this.
+
+**5. Add Galaxios.** Under **Sources**, add `https://raw.githubusercontent.com/sherifrahim/galaxios/main/apps.json` and install Galaxios from there. If it asks about extensions, choose **Keep App Extensions (Register App ID for Each Extension)**: that's the widget.
+
+**From then on**, SideStore tells you about new versions, and you tap **Update** under **My Apps**. It tries to renew both apps in the background, but iOS decides when. Look at **My Apps** once or twice a week, and tap **Refresh All** when only a few days are left. Don't use Impactor for these apps any more, and turn its **Auto Refresh** off for them: it would sign them with another certificate.
+
+If **Apple Health** can't be turned on afterwards, Apple hasn't allowed it for your copy yet. Installing Galaxios with Impactor first, as above, takes care of that.
 
 ### Set it up
 
