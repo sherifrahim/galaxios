@@ -5,7 +5,7 @@
 
 Samsung's newer watches officially don't work with an iPhone. Galaxios is two apps that make them: one on the watch, which is enough for notifications, calls and music, and an optional one on the iPhone for everything else.
 
-> **Not an official product.** Galaxios has nothing to do with Samsung or Apple. It isn't in any store: you install both apps yourself, from a computer. It has been used on a Galaxy Watch7. Other watches with Wear OS 3 or newer should work, but nobody has told us yet.
+> **Not an official product.** Galaxios has nothing to do with Samsung or Apple. It isn't in any store: you install both apps yourself, from a computer. It has been used on a Galaxy Watch7. Other watches with Wear OS 4 or newer should work, but nobody has told us yet.
 
 ## What works
 
