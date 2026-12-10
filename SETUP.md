@@ -80,7 +80,9 @@ With a free Apple ID, Apple lets an app run for 7 days. Auto Refresh renews it w
 
 [SideStore](https://sidestore.io) installs and renews apps on the iPhone itself. It counts as one of the 3 apps. **This way is new here and not tried out yet.**
 
-1. On the iPhone, install **LocalDevVPN** from the App Store, open it and tap **Connect**. It only connects the iPhone to itself; SideStore needs it, and Wi-Fi, whenever it installs something.
+**Apple removed LocalDevVPN from the App Store in December 2026.** If you had it before, you can still download it again from your purchases. Without it, SideStore can't install or renew anything, so use Impactor for now.
+
+1. On the iPhone, open **LocalDevVPN** and tap **Connect**. It only connects the iPhone to itself; SideStore needs it, and Wi-Fi, whenever it installs something.
 2. Download SideStore's `.ipa` from [sidestore.io](https://sidestore.io) and install it with Impactor, like Galaxios above. Impactor also gives it the pairing file it needs.
 3. Allow it under **VPN & Device Management**, open it and sign in with the **same Apple ID** as in Impactor. That way it updates the Galaxios you have, and your data stays. If it asks to replace the signing certificate, it has to, and Impactor can't renew your apps from then on.
 4. In **My Apps**, tap the number of days next to SideStore to renew it once.
