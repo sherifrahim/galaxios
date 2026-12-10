@@ -1,34 +1,47 @@
 {
-  "name": "Galaxios",
-  "identifier": "com.watchbridge.companion.source",
-  "subtitle": "Galaxy Watch, meet iPhone.",
-  "iconURL": "https://raw.githubusercontent.com/sherifrahim/galaxios/main/ios/App/Assets.xcassets/AppIcon.appiconset/icon.png",
-  "website": "https://github.com/sherifrahim/galaxios",
-  "tintColor": "#5E5CE6",
-  "apps": [
-    {
-      "name": "Galaxios",
-      "bundleIdentifier": "com.watchbridge.companion",
-      "developerName": "Galaxios",
-      "subtitle": "Galaxy Watch, meet iPhone.",
-      "localizedDescription": "Health, workouts with maps, weather, calendar and widgets for a Galaxy Watch with an iPhone. Needs the Galaxios app on the watch.",
-      "iconURL": "https://raw.githubusercontent.com/sherifrahim/galaxios/main/ios/App/Assets.xcassets/AppIcon.appiconset/icon.png",
-      "tintColor": "#5E5CE6",
-      "category": "utilities",
-      "appPermissions": {
-        "entitlements": ["com.apple.developer.healthkit", "com.apple.security.application-groups"],
-        "privacy": {
-          "NSBluetoothAlwaysUsageDescription": "Connects to your Galaxy Watch to read its battery and health data.",
-          "NSHealthUpdateUsageDescription": "Saves the steps, distance, floors, heart rate, sleep and workouts from your watch.",
-          "NSHealthShareUsageDescription": "Galaxios only saves data; it doesn't read your Health data.",
-          "NSLocationWhenInUseUsageDescription": "Gets the weather where you are and shows it on your watch. Only an approximate location is sent.",
-          "NSCalendarsFullAccessUsageDescription": "Shows your next events on your watch.",
-          "NSRemindersFullAccessUsageDescription": "Shows your reminders on your watch, where you can complete them.",
-          "NSCameraUsageDescription": "Lets you see the camera on your watch and take photos from there.",
-          "NSPhotoLibraryAddUsageDescription": "Saves the photos you take with your watch."
-        }
-      },
-      "versions": []
-    }
-  ]
+    "name":  "Galaxios",
+    "identifier":  "com.watchbridge.companion.source",
+    "subtitle":  "Galaxy Watch, meet iPhone.",
+    "iconURL":  "https://raw.githubusercontent.com/sherifrahim/galaxios/main/ios/App/Assets.xcassets/AppIcon.appiconset/icon.png",
+    "website":  "https://github.com/sherifrahim/galaxios",
+    "tintColor":  "#5E5CE6",
+    "apps":  [
+                 {
+                     "name":  "Galaxios",
+                     "bundleIdentifier":  "com.watchbridge.companion",
+                     "developerName":  "Galaxios",
+                     "subtitle":  "Galaxy Watch, meet iPhone.",
+                     "localizedDescription":  "Health, workouts with maps, weather, calendar and widgets for a Galaxy Watch with an iPhone. Needs the Galaxios app on the watch.",
+                     "iconURL":  "https://raw.githubusercontent.com/sherifrahim/galaxios/main/ios/App/Assets.xcassets/AppIcon.appiconset/icon.png",
+                     "tintColor":  "#5E5CE6",
+                     "category":  "utilities",
+                     "appPermissions":  {
+                                            "entitlements":  [
+                                                                 "com.apple.developer.healthkit",
+                                                                 "com.apple.security.application-groups"
+                                                             ],
+                                            "privacy":  {
+                                                            "NSBluetoothAlwaysUsageDescription":  "Connects to your Galaxy Watch to read its battery and health data.",
+                                                            "NSHealthUpdateUsageDescription":  "Saves the steps, distance, floors, heart rate, sleep and workouts from your watch.",
+                                                            "NSHealthShareUsageDescription":  "Galaxios only saves data; it doesn\u0027t read your Health data.",
+                                                            "NSLocationWhenInUseUsageDescription":  "Gets the weather where you are and shows it on your watch. Only an approximate location is sent.",
+                                                            "NSCalendarsFullAccessUsageDescription":  "Shows your next events on your watch.",
+                                                            "NSRemindersFullAccessUsageDescription":  "Shows your reminders on your watch, where you can complete them.",
+                                                            "NSCameraUsageDescription":  "Lets you see the camera on your watch and take photos from there.",
+                                                            "NSPhotoLibraryAddUsageDescription":  "Saves the photos you take with your watch."
+                                                        }
+                                        },
+                     "versions":  [
+                                      {
+                                          "version":  "1.1.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-10",
+                                          "localizedDescription":  "The first Galaxios release. A watch app and an iPhone app with notifications, calls, music, health, GPS workouts with maps, weather, calendar and widgets. It\u0027s early: only used on a Galaxy Watch 7, and recording a workout outdoors has not been tested on a real watch yet. See SETUP.md to install it.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.1.0/Galaxios.ipa",
+                                          "size":  939433,
+                                          "minOSVersion":  "17.0"
+                                      }
+                                  ]
+                 }
+             ]
 }
