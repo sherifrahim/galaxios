@@ -14,12 +14,14 @@ struct HomeView: View {
                     Text("Today")
                         .font(.title2.bold())
                         .padding(.top, 8)
+                    ActivityCard()
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-                        ForEach(Metric.allCases) { metric in
-                            NavigationLink(value: metric) { MetricCard(metric: metric) }
-                                .buttonStyle(.plain)
-                        }
+                        NavigationLink(value: Metric.heartRate) { MetricCard(metric: .heartRate) }
+                        NavigationLink(value: Metric.heartRate) { RestingCard() }
+                        NavigationLink(value: Metric.sleep) { MetricCard(metric: .sleep) }
+                        NavigationLink(value: Metric.energy) { MetricCard(metric: .energy) }
                     }
+                    .buttonStyle(.plain)
                     HealthCard(health: link.health)
                 }
                 .padding(.horizontal)
@@ -135,24 +137,108 @@ private struct ConnectCard: View {
     }
 }
 
+/// Today's movement: the ring closes when the step goal is reached.
+private struct ActivityCard: View {
+    @EnvironmentObject private var link: WatchLink
+    @EnvironmentObject private var companion: Companion
+
+    var body: some View {
+        let steps = link.archive.today(.steps) ?? 0
+        let progress = steps / Double(max(companion.stepGoal, 1))
+        HStack(spacing: 20) {
+            ProgressRing(progress: progress, lineWidth: 13) {
+                Image(systemName: "figure.walk").font(.title2.weight(.semibold)).foregroundStyle(Color.move)
+            }
+            .frame(width: 112, height: 112)
+            .animation(.smooth, value: progress)
+            VStack(alignment: .leading, spacing: 10) {
+                row(.steps, detail: "/\(companion.stepGoal.formatted())")
+                row(.distance, detail: Metric.distance.unit)
+                row(.floors, detail: nil)
+            }
+            Spacer(minLength: 0)
+        }
+        .card()
+    }
+
+    private func row(_ metric: Metric, detail: String?) -> some View {
+        NavigationLink(value: metric) {
+            HStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(metric.title).font(.caption).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text(link.archive.today(metric).map(metric.text) ?? "--")
+                            .font(.system(.title3, design: .rounded, weight: .semibold))
+                            .foregroundStyle(metric == .steps ? Color.move : .primary)
+                            .contentTransition(.numericText())
+                        if let detail {
+                            Text(detail).font(.system(.footnote, design: .rounded, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct MetricCard: View {
     @EnvironmentObject private var link: WatchLink
     let metric: Metric
 
     var body: some View {
         let value = link.archive.today(metric)
+        ValueCard(
+            title: metric.title, symbol: metric.symbol, color: metric.color,
+            value: value.map(metric.text), unit: metric.unit, caption: caption
+        )
+    }
+
+    private var caption: String {
+        guard let latest = link.archive.latest(metric) else { return "No data yet" }
+        return switch metric {
+        case .heartRate: latest.startDate.formatted(.relative(presentation: .named))
+        case .sleep: "Last night"
+        default: "Today"
+        }
+    }
+}
+
+private struct RestingCard: View {
+    @EnvironmentObject private var link: WatchLink
+
+    var body: some View {
+        let rate = link.archive.restingHeartRate(days: 7)
+        ValueCard(
+            title: "Resting Rate", symbol: "heart", color: .pink, value: rate.map(Metric.heartRate.text),
+            unit: "BPM", caption: rate == nil ? "Needs a day of data" : "Estimate, 7 days"
+        )
+    }
+}
+
+private struct ValueCard: View {
+    let title: String, symbol: String, color: Color
+    let value: String?, unit: String, caption: String
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(metric.title, systemImage: metric.symbol)
+            Label(title, systemImage: symbol)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(metric.color)
+                .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 10)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value.map(metric.text) ?? "--")
+                Text(value ?? "--")
                     .font(.system(.title, design: .rounded, weight: .semibold))
                     .contentTransition(.numericText())
-                Text(metric.unit)
+                Text(unit)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
             }
@@ -166,15 +252,6 @@ private struct MetricCard: View {
         .frame(minHeight: 92)
         .card()
         .accessibilityElement(children: .combine)
-    }
-
-    private var caption: String {
-        guard let latest = link.archive.latest(metric) else { return "No data yet" }
-        return switch metric {
-        case .heartRate: latest.startDate.formatted(.relative(presentation: .named))
-        case .sleep: "Last night"
-        default: "Today"
-        }
     }
 }
 

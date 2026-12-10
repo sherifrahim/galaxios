@@ -256,6 +256,8 @@ private struct RoutePicture: View {
 struct RecordsView: View {
     @ObservedObject var library: WorkoutLibrary
     @State private var isRunning = true
+    /// Nil while they are worked out, which takes a moment with many workouts.
+    @State private var records: [PersonalRecord]?
 
     var body: some View {
         List {
@@ -266,17 +268,20 @@ struct RecordsView: View {
             .pickerStyle(.segmented)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
-            let records = Training.records(library.workouts, running: isRunning)
-            if records.isEmpty {
+            if let records, records.isEmpty {
                 Text("Your best times and longest distances show up here.").foregroundStyle(.secondary)
             }
-            ForEach(records) { record in
+            ForEach(records ?? []) { record in
                 if let workout = library.workouts.first(where: { $0.id == record.workout }) {
                     NavigationLink { WorkoutView(workout: workout, library: library) } label: { row(record) }
                 }
             }
         }
         .navigationTitle("Records")
+        .task(id: "\(isRunning) \(library.workouts.count)") {
+            let workouts = library.workouts, running = isRunning
+            records = await Task.detached { Training.records(workouts, running: running) }.value
+        }
     }
 
     private func row(_ record: PersonalRecord) -> some View {

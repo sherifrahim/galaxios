@@ -6,6 +6,7 @@ import WidgetKit
 struct GalaxiosWidgets: WidgetBundle {
     var body: some Widget {
         BatteryWidget()
+        StepsWidget()
         TrainingWidget()
         if #available(iOS 18.0, *) { FindWatchControl() }
     }

@@ -33,12 +33,44 @@ struct WatchFocusFilter: SetFocusFilterIntent {
     }
 }
 
+struct WatchBatteryIntent: AppIntent {
+    static let title: LocalizedStringResource = "Get Watch Battery"
+    static let description = IntentDescription("How much charge your Galaxy Watch has left, in percent.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
+        guard let battery = WatchLink.shared.watch?.battery else { throw WatchNotNear() }
+        return .result(value: battery, dialog: "Your watch has \(battery) percent left.")
+    }
+}
+
+struct StepsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Get Today's Steps"
+    static let description = IntentDescription("The steps your Galaxy Watch counted today.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
+        let steps = Int(WatchLink.shared.archive.today(.steps) ?? 0)
+        return .result(value: steps, dialog: "You've taken \(steps) steps today.")
+    }
+}
+
 struct WatchShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: FindWatchIntent(),
             phrases: ["Find my watch with \(.applicationName)", "Ring my watch with \(.applicationName)"],
             shortTitle: "Find My Watch", systemImageName: "applewatch.radiowaves.left.and.right"
+        )
+        AppShortcut(
+            intent: WatchBatteryIntent(),
+            phrases: ["Watch battery in \(.applicationName)", "How much battery does my watch have in \(.applicationName)"],
+            shortTitle: "Watch Battery", systemImageName: "battery.75percent"
+        )
+        AppShortcut(
+            intent: StepsIntent(),
+            phrases: ["My steps in \(.applicationName)", "How many steps today in \(.applicationName)"],
+            shortTitle: "Today's Steps", systemImageName: "figure.walk"
         )
     }
 }

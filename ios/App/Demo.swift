@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// Example data for screenshots: start the app with `-demo home`, `steps`, `heart`, `details`,
-/// `workouts`, `workout`, `graphs`, `records`, `routes`, `watch` or `widget`. Debug builds only.
+/// `workouts`, `workout`, `graphs`, `records`, `routes`, `watch`, `settings` or `widget`. Debug builds only.
 enum Demo {
     private static let argument: String? = {
         let arguments = ProcessInfo.processInfo.arguments
@@ -28,21 +28,29 @@ enum Demo {
         case "records": AnyView(NavigationStack { RecordsView(library: Companion.shared.library) })
         case "routes": AnyView(NavigationStack { HeatmapView(workouts: workouts) })
         case "watch": AnyView(ControlsView())
+        case "settings": AnyView(ControlsView().defaultScrollAnchor(.bottom))
         case "widget": AnyView(widgets)
         default: nil
         }
     }
 
-    /// The Home Screen widget at its real size, in its three looks.
+    /// The Home Screen widgets at their real size.
     @MainActor private static var widgets: some View {
         let charging = WatchSnapshot(battery: 64, isCharging: true, updatedAt: .now)
         let low = WatchSnapshot(battery: 14, updatedAt: .now.addingTimeInterval(-3 * 3600))
-        return VStack(spacing: 24) {
-            ForEach([WatchSnapshot.example, charging, low].prefix(2), id: \.battery) { watch in
-                SmallBatteryView(watch: watch, now: .now)
-                    .padding(16)
-                    .frame(width: 158, height: 158)
-                    .background(.background, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        func tile(_ content: some View) -> some View {
+            content.padding(16)
+                .frame(width: 158, height: 158)
+                .background(.background, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        return VStack(spacing: 22) {
+            HStack(spacing: 22) {
+                tile(SmallBatteryView(watch: .example, now: .now))
+                tile(SmallStepsView(steps: 6383, goal: 8000))
+            }
+            HStack(spacing: 22) {
+                tile(SmallBatteryView(watch: charging, now: .now))
+                tile(SmallBatteryView(watch: low, now: .now))
             }
             TrainingView(training: .example, now: .now)
                 .padding(16)
@@ -53,7 +61,7 @@ enum Demo {
         .background(Color.teal.gradient)
     }
 
-    /// Eight days with a walk in the morning and evening, and nights of about seven hours.
+    /// Two weeks and a half with a walk in the morning and evening, and nights of about seven hours.
     static func archive() -> HealthArchive {
         let calendar = Calendar.current
         var records: [HealthRecord] = []
@@ -65,7 +73,7 @@ enum Demo {
             ))
         }
         let busyHours: [Int: Double] = [8: 1.0, 9: 0.5, 12: 0.6, 13: 0.4, 17: 0.9, 18: 1.2, 19: 0.4]
-        for daysAgo in (0..<8).reversed() {
+        for daysAgo in (0..<18).reversed() {
             let day = calendar.date(byAdding: .day, value: -daysAgo, to: calendar.startOfDay(for: .now))!
             add(.sleep, day.addingTimeInterval(-1800), 24_000 + daysAgo * 900 % 4000, 1)
             for hour in 0..<24 {

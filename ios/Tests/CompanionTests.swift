@@ -207,6 +207,58 @@ final class MessageTests: XCTestCase {
     }
 }
 
+final class WatchAlertTests: XCTestCase {
+    private func alert(_ before: Int?, _ battery: Int?, charging: Bool = false) -> WatchAlert? {
+        WatchAlert.of(WatchSnapshot(battery: before), WatchSnapshot(battery: battery, isCharging: charging))
+    }
+
+    func testOnlyWhenItHappens() {
+        XCTAssertEqual(alert(21, 20), .lowBattery(20))
+        XCTAssertEqual(alert(40, 12), .lowBattery(12))
+        XCTAssertNil(alert(20, 19))
+        XCTAssertNil(alert(30, 15, charging: true))
+        XCTAssertEqual(alert(99, 100, charging: true), .fullyCharged)
+        XCTAssertNil(alert(100, 100, charging: true))
+        XCTAssertNil(alert(nil, 5))
+        XCTAssertNil(WatchAlert.of(nil, WatchSnapshot(battery: 5)))
+    }
+}
+
+final class ExportTests: XCTestCase {
+    private let run = Workout(
+        sport: .run, start: 1_765_324_800, end: 1_765_325_400, active: 590, distance: 2000, calories: 150.5, ascent: 12,
+        points: [
+            WorkoutPoint(time: 0, latitude: 51.5, longitude: -0.1, altitude: 1, heartRate: 140, distance: 0, isAfterPause: false),
+            WorkoutPoint(time: 10, latitude: 51.6, longitude: -0.1, altitude: 1, heartRate: 150, distance: 30, isAfterPause: false)
+        ]
+    )
+
+    func testTables() {
+        let workouts = DataExport.workoutTable([(run, "The \"long\" one")]).split(separator: "\n")
+        XCTAssertEqual(workouts.last, "2025-12-10T00:00:00Z,\"Outdoor Run\",\"The \"\"long\"\" one\",590,2000.0,12.0,150.5,145")
+        let sleep = HealthRecord(id: 1, type: .sleep, start: 1_765_324_800, duration: 600, value: 1)
+        XCTAssertEqual(
+            DataExport.healthTable([sleep]).split(separator: "\n").last,
+            "Sleep,2025-12-10T00:00:00Z,2025-12-10T00:10:00Z,600,s"
+        )
+    }
+
+    func testMakesAZip() throws {
+        let zip = try DataExport.make(workouts: [(run, "Run")], records: [])
+        XCTAssertEqual(try Data(contentsOf: zip).prefix(2), Data("PK".utf8))
+        // Doing it again replaces the old one
+        XCTAssertNoThrow(try DataExport.make(workouts: [], records: []))
+    }
+}
+
+final class StepsSnapshotTests: XCTestCase {
+    func testStartsOverAtMidnight() {
+        let today = StepsSnapshot.example
+        XCTAssertEqual(today.steps(on: today.day.addingTimeInterval(3600)), 6383)
+        XCTAssertEqual(today.steps(on: today.day.addingTimeInterval(30 * 3600)), 0)
+    }
+}
+
 final class TrainingSnapshotTests: XCTestCase {
     func testDaysMoveAlong() {
         let today = Calendar.current.startOfDay(for: .now)

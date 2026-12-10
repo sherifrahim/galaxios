@@ -25,6 +25,10 @@ final class WatchLink: NSObject, ObservableObject {
     var onMessage: ((Data) -> Void)?
     /// The watch was heard from, perhaps in the background.
     var onStatus: (() -> Void)?
+    /// What it said before, and what it says now.
+    var onChange: ((WatchSnapshot?, WatchSnapshot) -> Void)?
+    /// New health records were saved.
+    var onRecords: (() -> Void)?
 
     private var joiner = Framing.Joiner()
     /// Pieces waiting for their turn. A fast one is gone once sent; the others are confirmed.
@@ -164,6 +168,7 @@ final class WatchLink: NSObject, ObservableObject {
         // iOS limits how often a widget may reload: only for something it shows
         let changed = watch?.battery != snapshot.battery || watch?.isCharging != snapshot.isCharging
             || watch?.isStale(at: .now) != false
+        onChange?(watch, snapshot)
         watch = snapshot
         snapshot.save()
         if changed { WidgetCenter.shared.reloadTimelines(ofKind: WatchSnapshot.widgetKind) }
@@ -214,6 +219,7 @@ final class WatchLink: NSObject, ObservableObject {
             }
             // Woken in the background there are only seconds; ask for enough to finish saving
             let background = UIApplication.shared.beginBackgroundTask()
+            onRecords?()
             Task {
                 await health.export(archive, watch: details?.model)
                 UIApplication.shared.endBackgroundTask(background)

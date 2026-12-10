@@ -62,3 +62,31 @@ struct BatteryRing: View {
         .accessibilityValue(battery.map { "\($0) percent\(isCharging ? ", charging" : "")" } ?? "Unknown")
     }
 }
+
+extension Color {
+    /// The move ring of the Fitness app, also on the watch.
+    static let move = Color(red: 1, green: 0.216, blue: 0.373)
+}
+
+/// How much of something is done, with room for a symbol inside.
+struct ProgressRing<Center: View>: View {
+    let progress: Double
+    var color: Color = .move
+    var lineWidth: CGFloat = 8
+    @ViewBuilder let center: Center
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(color.opacity(0.22), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: min(max(progress, 0), 1))
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .widgetAccentableIfAvailable()
+            center
+        }
+        .padding(lineWidth / 2)
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+}

@@ -97,3 +97,29 @@ struct TrainingView: View {
         return day.formatted(.dateTime.weekday(.narrow))
     }
 }
+
+/// Today's steps on the Home Screen.
+struct SmallStepsView: View {
+    let steps: Int, goal: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ProgressRing(progress: Double(steps) / Double(max(goal, 1)), lineWidth: 8) {
+                Image(systemName: "figure.walk").font(.title3.weight(.semibold)).foregroundStyle(Color.move)
+            }
+            .frame(width: 62, height: 62)
+            Spacer(minLength: 8)
+            Text(steps, format: .number)
+                .font(.system(.title, design: .rounded, weight: .semibold))
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(steps >= goal ? "Goal reached" : "of \(goal.formatted()) steps")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}

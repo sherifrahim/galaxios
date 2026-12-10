@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import WidgetKit
 
 /// Everything the two apps do together beyond health records: answers the watch's messages and
 /// keeps it supplied. See PhoneLink.kt for the other side.
@@ -26,6 +27,26 @@ final class Companion: ObservableObject {
         }
     }
 
+    /// Steps a day.
+    @Published var stepGoal = UserDefaults.standard.object(forKey: "stepGoal") as? Int ?? 8000 {
+        didSet {
+            guard stepGoal != oldValue else { return }
+            UserDefaults.standard.set(stepGoal, forKey: "stepGoal")
+            hello()
+            // Choosing a goal isn't reaching it
+            shareSteps(celebrates: false)
+        }
+    }
+    @Published var batteryAlerts = UserDefaults.standard.object(forKey: "batteryAlerts") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(batteryAlerts, forKey: "batteryAlerts") }
+    }
+    @Published var goalAlerts = UserDefaults.standard.object(forKey: "goalAlerts") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(goalAlerts, forKey: "goalAlerts") }
+    }
+
+    private var sharedSteps: StepsSnapshot?
+    private var stepsReloadedAt = Date.distantPast
+    private var toldUnits: String?
     /// Asked for while the watch was away: told to it when it's back.
     private var waitingDoNotDisturb: Bool?
     private var wantsCamera = false
@@ -46,6 +67,8 @@ final class Companion: ObservableObject {
         link.onReady = { [weak self] in self?.hello(); self?.supply() }
         link.onMessage = { [weak self] in self?.receive($0) }
         link.onStatus = { [weak self] in self?.wakeUp() }
+        link.onChange = { [weak self] in self?.watchChanged(from: $0, to: $1) }
+        link.onRecords = { [weak self] in self?.shareSteps() }
         weather.onUpdate = { [weak self] in self?.link.send($0) }
         agenda.onUpdate = { [weak self] in self?.link.send($0) }
         finder.onChange = { [weak self] on in self?.link.send(Message.json("ringing", ["on": on])) }
@@ -59,7 +82,11 @@ final class Companion: ObservableObject {
     // MARK: Talking to the watch
 
     private func hello() {
-        link.send(Message.json("hello", ["maxHR": maxHeartRate, "fresh": library.isNew]))
+        let units = DistanceUnits.current.name
+        let isSent = link.send(Message.json("hello", [
+            "maxHR": maxHeartRate, "fresh": library.isNew, "units": units, "goal": stepGoal
+        ]))
+        if isSent { toldUnits = units }
     }
 
     private func supply() {
@@ -76,6 +103,9 @@ final class Companion: ObservableObject {
     /// The app came to the front.
     func becameActive() {
         link.refresh()
+        // The region may have been changed in Settings
+        if toldUnits != nil, toldUnits != DistanceUnits.current.name { hello() }
+        shareSteps()
         weather.refresh(olderThan: 1800)
         if wantsCamera {
             wantsCamera = false
@@ -125,6 +155,45 @@ final class Companion: ObservableObject {
             handleCamera(json["do"] as? String)
         default:
             break
+        }
+    }
+
+    // MARK: Battery and steps
+
+    private func watchChanged(from old: WatchSnapshot?, to new: WatchSnapshot) {
+        // Charging now: the warning is out of date
+        if new.isCharging, old?.isCharging != true { Alerts.remove(Alerts.battery) }
+        guard batteryAlerts, let alert = WatchAlert.of(old, new) else { return }
+        switch alert {
+        case .lowBattery(let percent):
+            Alerts.show(Alerts.battery, title: "Watch Battery Low", text: "\(percent)% left on \(new.name).")
+        case .fullyCharged:
+            Alerts.show(Alerts.battery, title: "Watch Fully Charged", text: "\(new.name) is ready to wear.")
+        }
+    }
+
+    /// Keeps the widget up to date, and says so once a day when the goal is reached.
+    private func shareSteps(celebrates: Bool = true) {
+        let today = Calendar.current.startOfDay(for: .now)
+        let new = StepsSnapshot(day: today, steps: Int(link.archive.today(.steps) ?? 0), goal: stepGoal)
+        guard new != sharedSteps else { return }
+        let isFirst = sharedSteps == nil || sharedSteps?.goal != new.goal
+        sharedSteps = new
+        new.save()
+
+        var isReached = false
+        if new.steps >= new.goal, UserDefaults.standard.object(forKey: "goalReached") as? Date != today {
+            UserDefaults.standard.set(today, forKey: "goalReached")
+            isReached = celebrates
+        }
+        if isReached, goalAlerts {
+            Alerts.show(Alerts.goal, title: "Step Goal Reached", text: "\(new.steps.formatted()) steps today. Well done!")
+        }
+        // iOS limits how often a widget may reload while the app is closed
+        let isActive = UIApplication.shared.applicationState == .active
+        if isFirst || isReached || isActive || -stepsReloadedAt.timeIntervalSinceNow > 20 * 60 {
+            stepsReloadedAt = .now
+            WidgetCenter.shared.reloadTimelines(ofKind: StepsSnapshot.widgetKind)
         }
     }
 

@@ -9,7 +9,10 @@ struct MetricView: View {
     }
 
     @EnvironmentObject private var link: WatchLink
+    @EnvironmentObject private var companion: Companion
     @State private var period: Period
+    /// Where the finger is on the chart.
+    @State private var touched: Date?
     let metric: Metric
 
     init(metric: Metric) {
@@ -19,6 +22,7 @@ struct MetricView: View {
 
     var body: some View {
         let values = values
+        let shown = touched.flatMap { touched in values.last { $0.date <= touched && touched < end(of: $0) } }
         List {
             Section {
                 VStack(alignment: .leading, spacing: 16) {
@@ -28,9 +32,10 @@ struct MetricView: View {
                     }
                     .pickerStyle(.segmented)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(summaryTitle).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(shown.map(title) ?? summaryTitle).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(summary(values)).font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                            Text(shown.map { summary([$0], isOne: true) } ?? summary(values))
+                                .font(.system(.largeTitle, design: .rounded, weight: .semibold))
                             Text(metric.unit).font(.headline).foregroundStyle(.secondary)
                         }
                     }
@@ -42,9 +47,54 @@ struct MetricView: View {
                     Text("Everything you burned, including at rest. It isn't saved to Apple Health, which keeps active and resting energy apart.")
                 }
             }
+            trends
         }
         .navigationTitle(metric.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// This week next to the one before. Today isn't over yet, so it doesn't count.
+    @ViewBuilder private var trends: some View {
+        let recent = link.archive.weeklyAverage(metric, ago: 1), before = link.archive.weeklyAverage(metric, ago: 8)
+        if let recent {
+            Section {
+                LabeledContent(metric == .heartRate ? "Resting Rate, Last 7 Days" : "Last 7 Days", value: text(recent))
+                if let before {
+                    LabeledContent("7 Days Before", value: text(before))
+                    if before > 0 {
+                        let change = (recent - before) / before
+                        LabeledContent("Change") {
+                            Label(
+                                abs(change).formatted(.percent.precision(.fractionLength(0))),
+                                systemImage: abs(change) < 0.005 ? "equal" : change > 0 ? "arrow.up" : "arrow.down"
+                            )
+                        }
+                    }
+                }
+                if metric == .steps {
+                    let days = link.archive.daily(.steps, days: 7, ago: 1)
+                    LabeledContent("Goal Reached", value: "\(days.filter { $0.high >= Double(companion.stepGoal) }.count) of 7 days")
+                }
+            } header: {
+                Text("Trends")
+            } footer: {
+                Text(metric == .heartRate
+                    ? "An estimate from each day's lowest readings. It isn't medical advice."
+                    : "Daily averages, without today.")
+            }
+        }
+    }
+
+    private func text(_ value: Double) -> String { "\(metric.text(value)) \(metric.unit)" }
+
+    private func end(of value: ChartValue) -> Date {
+        Calendar.current.date(byAdding: period == .day ? .hour : .day, value: 1, to: value.date)!
+    }
+
+    private func title(_ value: ChartValue) -> String {
+        period == .day
+            ? value.date.formatted(.dateTime.hour()).uppercased()
+            : value.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)).uppercased()
     }
 
     private var values: [ChartValue] {
@@ -60,14 +110,14 @@ struct MetricView: View {
         return period == .day ? "TOTAL" : "DAILY AVERAGE"
     }
 
-    private func summary(_ values: [ChartValue]) -> String {
+    private func summary(_ values: [ChartValue], isOne: Bool = false) -> String {
         guard !values.isEmpty else { return "--" }
         if metric == .heartRate {
             let low = values.map(\.low).min()!, high = values.map(\.high).max()!
             return "\(metric.text(low))–\(metric.text(high))"
         }
         let total = values.reduce(0) { $0 + $1.high }
-        return metric.text(period == .day ? total : total / Double(values.count))
+        return metric.text(period == .day || isOne ? total : total / Double(values.count))
     }
 
     /// The whole period, so empty hours and days show as gaps.
@@ -79,17 +129,25 @@ struct MetricView: View {
     }
 
     private func chart(_ values: [ChartValue]) -> some View {
-        Chart(values) { value in
-            BarMark(
-                x: .value("Time", value.date, unit: period == .day ? .hour : .day),
-                // A single heart rate still needs some height to be seen
-                yStart: .value("Low", metric == .heartRate ? value.low - 1 : 0),
-                yEnd: .value("High", metric == .heartRate ? value.high + 1 : value.high),
-                width: .ratio(metric == .heartRate ? 0.45 : 0.7)
-            )
-            .foregroundStyle(metric.color.gradient)
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        Chart {
+            ForEach(values) { value in
+                BarMark(
+                    x: .value("Time", value.date, unit: period == .day ? .hour : .day),
+                    // A single heart rate still needs some height to be seen
+                    yStart: .value("Low", metric == .heartRate ? value.low - 1 : 0),
+                    yEnd: .value("High", metric == .heartRate ? value.high + 1 : value.high),
+                    width: .ratio(metric == .heartRate ? 0.45 : 0.7)
+                )
+                .foregroundStyle(metric.color.gradient)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }
+            if metric == .steps, period != .day {
+                RuleMark(y: .value("Goal", companion.stepGoal))
+                    .foregroundStyle(.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            }
         }
+        .chartXSelection(value: $touched)
         .chartXScale(domain: domain)
         .chartYScale(domain: .automatic(includesZero: metric != .heartRate))
         .chartXAxis {

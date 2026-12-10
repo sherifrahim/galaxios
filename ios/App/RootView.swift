@@ -70,6 +70,27 @@ struct ControlsView: View {
                 Section {
                     WeatherRow(weather: companion.weather)
                     AgendaRow(agenda: companion.agenda)
+                } header: {
+                    Text("Show on Watch")
+                } footer: {
+                    Text("Weather sends your approximate location to Open-Meteo.com. Calendar and Reminders only go to your watch.")
+                }
+
+                Section {
+                    Stepper(value: $companion.stepGoal, in: 1000...50_000, step: 500) {
+                        LabeledContent("Daily Steps", value: companion.stepGoal.formatted())
+                    }
+                } header: {
+                    Text("Goal")
+                }
+
+                Section {
+                    Toggle(isOn: $companion.batteryAlerts) {
+                        IconLabel("Watch Battery", symbol: "battery.25percent", color: .green)
+                    }
+                    Toggle(isOn: $companion.goalAlerts) {
+                        IconLabel("Step Goal", symbol: "figure.walk", color: .pink)
+                    }
                     if !alertsAllowed {
                         Button("Allow Notifications") {
                             Task {
@@ -81,11 +102,11 @@ struct ControlsView: View {
                         }
                     }
                 } header: {
-                    Text("Show on Watch")
+                    Text("Alerts")
                 } footer: {
                     Text(alertsAllowed
-                        ? "Weather sends your approximate location to Open-Meteo.com. Calendar and Reminders only go to your watch."
-                        : "Notifications are for Find iPhone and the camera. Weather sends your approximate location to Open-Meteo.com. Calendar and Reminders only go to your watch.")
+                        ? "When the watch's battery is low or full, and when you reach your goal."
+                        : "Notifications are off for Galaxios. Find iPhone and the camera need them too.")
                 }
 
                 Section {
@@ -102,6 +123,9 @@ struct ControlsView: View {
                     NavigationLink { WatchDetailsView() } label: {
                         IconLabel("About \(link.watch?.name ?? "Your Watch")", symbol: "info", color: .blue)
                     }
+                    ExportRow()
+                } footer: {
+                    Text("Workouts as GPX files, and the last 30 days of health data as a table.")
                 }
             }
             .navigationTitle("Watch")

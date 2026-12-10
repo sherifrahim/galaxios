@@ -19,6 +19,8 @@ struct HealthRecord: Equatable {
 
     var startDate: Date { Date(timeIntervalSince1970: TimeInterval(start)) }
     var endDate: Date { startDate.addingTimeInterval(TimeInterval(duration)) }
+    /// Seconds since 1970.
+    var end: Int { Int(start) + Int(duration) }
 }
 
 /// The format spoken with the watch (little-endian). Must match HealthRecord.kt; both sides are
@@ -130,9 +132,12 @@ enum SyncProtocol {
 
         /// The caller has checked that enough bytes are left.
         mutating func next<T: FixedWidthInteger>(_: T.Type) -> T {
-            let size = MemoryLayout<T>.size
-            defer { position += size }
-            return bytes[position..<position + size].reversed().reduce(0) { $0 << 8 | T($1) }
+            var value: T = 0
+            for index in 0..<MemoryLayout<T>.size {
+                value |= T(truncatingIfNeeded: bytes[position + index]) << (8 * index)
+            }
+            position += MemoryLayout<T>.size
+            return value
         }
     }
 }

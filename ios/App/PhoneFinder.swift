@@ -101,7 +101,7 @@ final class PhoneFinder: ObservableObject {
 
 /// Notifications from this app.
 enum Alerts {
-    static let camera = "camera"
+    static let camera = "camera", battery = "battery", goal = "goal"
 
     static func show(_ id: String, title: String, text: String, sound: UNNotificationSound = .default) {
         let content = UNMutableNotificationContent()

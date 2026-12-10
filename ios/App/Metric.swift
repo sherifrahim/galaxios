@@ -47,24 +47,27 @@ enum Metric: String, CaseIterable, Identifiable {
         }
     }
 
-    /// In the unit shown: hours for sleep, kilometres or miles for distance.
-    func converted(_ record: HealthRecord) -> Double {
+    /// Seconds for sleep, metres for distance.
+    func raw(_ record: HealthRecord) -> Double {
+        self == .sleep ? Double(record.duration) : Double(record.value)
+    }
+
+    /// From that to the unit shown: hours, and kilometres or miles.
+    var scale: Double {
         switch self {
-        case .sleep: Double(record.duration) / 3600
-        case .distance:
-            Measurement(value: Double(record.value), unit: UnitLength.meters).converted(to: Self.lengthUnit).value
-        default: Double(record.value)
+        case .sleep: 1 / 3600
+        case .distance: 1 / DistanceUnits.current.metres
+        default: 1
         }
     }
 
-    private static var usesMiles: Bool { Locale.current.measurementSystem != .metric }
-    private static var lengthUnit: UnitLength { usesMiles ? .miles : .kilometers }
+    func converted(_ record: HealthRecord) -> Double { raw(record) * scale }
 
     var unit: String {
         switch self {
         case .steps: "steps"
         case .heartRate: "BPM"
-        case .distance: Self.usesMiles ? "mi" : "km"
+        case .distance: DistanceUnits.current.name
         case .sleep: "hr"
         case .energy: "kcal"
         case .floors: "floors"
@@ -89,47 +92,77 @@ struct ChartValue: Identifiable, Equatable {
 }
 
 extension HealthArchive {
-    /// The day a record counts for. A night belongs to the day it ends on, so evenings count ahead.
-    private func day(of record: HealthRecord, _ metric: Metric, _ calendar: Calendar) -> Date {
-        calendar.startOfDay(for: metric == .sleep ? record.endDate.addingTimeInterval(6 * 3600) : record.startDate)
+    /// The moment that decides which day a record counts for, in seconds since 1970. A night
+    /// belongs to the day it ends on, so evenings count ahead.
+    private static func moment(_ record: HealthRecord, _ metric: Metric) -> Int {
+        metric == .sleep ? record.end + 6 * 3600 : Int(record.start)
     }
 
-    private func records(_ metric: Metric, on day: Date, _ calendar: Calendar) -> [HealthRecord] {
-        records.filter { $0.type == metric.type && self.day(of: $0, metric, calendar) == day }
+    /// Records by the day they count for: `days` days, the last one `ago` days before today.
+    private func byDay(
+        _ metric: Metric, days: Int, ago: Int = 0, now: Date, calendar: Calendar
+    ) -> [Date: [HealthRecord]] {
+        let today = calendar.startOfDay(for: now)
+        let starts = (0...days).map { calendar.date(byAdding: .day, value: $0 + 1 - days - ago, to: today)! }
+        let seconds = starts.map { Int($0.timeIntervalSince1970) }
+        var result: [Date: [HealthRecord]] = [:]
+        for record in byType[metric.type] ?? [] {
+            let moment = Self.moment(record, metric)
+            guard moment >= seconds[0], let next = seconds.firstIndex(where: { $0 > moment }) else { continue }
+            result[starts[next - 1], default: []].append(record)
+        }
+        return result
     }
 
-    func latest(_ metric: Metric) -> HealthRecord? {
-        records.last { $0.type == metric.type }
-    }
+    func latest(_ metric: Metric) -> HealthRecord? { byType[metric.type]?.last }
 
     /// The number on the card: the latest heart rate, or today's total. Nil without data.
     func today(_ metric: Metric, now: Date = .now, calendar: Calendar = .current) -> Double? {
         if metric == .heartRate { return latest(metric).map(metric.converted) }
-        let today = records(metric, on: calendar.startOfDay(for: now), calendar)
-        return today.isEmpty ? nil : today.reduce(0) { $0 + metric.converted($1) }
+        return daily(metric, days: 1, now: now, calendar: calendar).first?.high
     }
 
     func hourly(_ metric: Metric, on date: Date, calendar: Calendar = .current) -> [ChartValue] {
-        chart(records(metric, on: calendar.startOfDay(for: date), calendar), metric) {
-            calendar.dateInterval(of: .hour, for: $0.startDate)!.start
-        }
+        let day = byDay(metric, days: 1, now: date, calendar: calendar).values.first ?? []
+        return chart(Dictionary(grouping: day) { calendar.dateInterval(of: .hour, for: $0.startDate)!.start }, metric)
     }
 
-    func daily(_ metric: Metric, days: Int, now: Date = .now, calendar: Calendar = .current) -> [ChartValue] {
-        let first = calendar.date(byAdding: .day, value: 1 - days, to: calendar.startOfDay(for: now))!
-        let shown = records.filter { $0.type == metric.type && day(of: $0, metric, calendar) >= first }
-        return chart(shown, metric) { day(of: $0, metric, calendar) }
-    }
-
-    private func chart(
-        _ records: [HealthRecord], _ metric: Metric, by key: (HealthRecord) -> Date
+    func daily(
+        _ metric: Metric, days: Int, ago: Int = 0, now: Date = .now, calendar: Calendar = .current
     ) -> [ChartValue] {
-        Dictionary(grouping: records, by: key).map { date, group in
-            let values = group.map(metric.converted)
+        chart(byDay(metric, days: days, ago: ago, now: now, calendar: calendar), metric)
+    }
+
+    private func chart(_ groups: [Date: [HealthRecord]], _ metric: Metric) -> [ChartValue] {
+        let scale = metric.scale
+        return groups.map { date, group in
+            let values = group.map(metric.raw)
             return metric == .heartRate
                 ? ChartValue(date: date, low: values.min()!, high: values.max()!)
-                : ChartValue(date: date, low: 0, high: values.reduce(0, +))
+                : ChartValue(date: date, low: 0, high: values.reduce(0, +) * scale)
         }
         .sorted { $0.date < $1.date }
+    }
+
+    /// The daily average of a week that ended `ago` days before today. Nil with too little to compare.
+    func weeklyAverage(
+        _ metric: Metric, ago: Int, now: Date = .now, calendar: Calendar = .current
+    ) -> Double? {
+        if metric == .heartRate { return restingHeartRate(days: 7, ago: ago, now: now, calendar: calendar) }
+        let days = daily(metric, days: 7, ago: ago, now: now, calendar: calendar)
+        return days.count < 3 ? nil : days.reduce(0) { $0 + $1.high } / Double(days.count)
+    }
+
+    /// An estimate: the average of each day's lowest tenth. A day with few readings says too little.
+    func restingHeartRate(
+        days: Int, ago: Int = 0, now: Date = .now, calendar: Calendar = .current
+    ) -> Double? {
+        let rates = byDay(.heartRate, days: days, ago: ago, now: now, calendar: calendar).values
+            .filter { $0.count >= 20 }
+            .map { day -> Double in
+                let lowest = day.map { Double($0.value) }.sorted().prefix(day.count / 10)
+                return lowest.reduce(0, +) / Double(lowest.count)
+            }
+        return rates.isEmpty ? nil : rates.reduce(0, +) / Double(rates.count)
     }
 }
