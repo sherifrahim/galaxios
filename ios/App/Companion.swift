@@ -160,6 +160,7 @@ final class Companion: ObservableObject {
             Alerts.remove(Alerts.camera)
             showsCamera = true
         }
+        Task { await GoogleHealthSync.shared.syncIfDue() }
         Task {
             if link.health.shouldAskAgain { await link.turnOnHealth() }
             let profile = await link.health.profile()

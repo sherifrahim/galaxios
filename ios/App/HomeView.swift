@@ -25,6 +25,7 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     HealthCard(health: link.health)
+                    GoogleHealthCard(google: .shared)
                     ShareCard()
                 }
                 .padding(.horizontal)
