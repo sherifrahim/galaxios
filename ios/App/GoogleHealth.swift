@@ -6,7 +6,8 @@ import Security
 
 // Reads what a Pixel Watch (or a Fitbit) measured from Google's cloud, through the Google Health
 // API, and saves it to Apple Health: sleep stages, blood oxygen, heart rate variability, resting
-// heart rate and breathing rate. Wear OS keeps these from other apps on the watch, so the cloud is
+// heart rate, breathing rate and cardio fitness (VO2 max). ECGs become PDFs in Galaxios, like the
+// Galaxy Watch's: Health takes ECGs only from Apple Watch. Wear OS keeps these from other apps on the watch, so the cloud is
 // the only way to get them. docs/google-health.md says how to set up the Google Cloud project.
 
 /// One measurement from Google, ready to become a Health sample.
@@ -19,6 +20,10 @@ struct GoogleSample: Equatable {
         case hrv
         case restingHeartRate
         case respiratoryRate
+        /// An ECG's average.
+        case heartRate
+        /// mL/(kg·min)
+        case vo2Max
     }
 
     let kind: Kind
@@ -38,6 +43,26 @@ enum GoogleDataType: String, CaseIterable {
     case heartRateVariability = "heart-rate-variability"
     case dailyRestingHeartRate = "daily-resting-heart-rate"
     case dailyRespiratoryRate = "daily-respiratory-rate"
+    case dailyVo2Max = "daily-vo2-max"
+    case electrocardiogram
+
+    var scope: String {
+        let name = switch self {
+        case .sleep: "sleep.readonly"
+        case .dailyVo2Max: "activity_and_fitness.readonly"
+        case .electrocardiogram: "ecg.readonly"
+        default: "health_metrics_and_measurements.readonly"
+        }
+        return "https://www.googleapis.com/auth/googlehealth." + name
+    }
+
+    /// The most per page. Sleep allows no more than 25, and an ECG carries thousands of samples.
+    var pageSize: Int {
+        switch self {
+        case .sleep, .electrocardiogram: 25
+        default: 10000
+        }
+    }
 
     /// Everything since a moment, in the API's filter language (https://google.aip.dev/160).
     func filter(since: Date, calendar: Calendar = .current) -> String {
@@ -47,7 +72,9 @@ enum GoogleDataType: String, CaseIterable {
             return "sleep.interval.end_time >= \"\(GoogleTime.format(since))\""
         case .oxygenSaturation, .heartRateVariability:
             return "\(field).sample_time.physical_time >= \"\(GoogleTime.format(since))\""
-        case .dailyRestingHeartRate, .dailyRespiratoryRate:
+        case .electrocardiogram:
+            return "electrocardiogram.interval.start_time >= \"\(GoogleTime.format(since))\""
+        case .dailyRestingHeartRate, .dailyRespiratoryRate, .dailyVo2Max:
             let day = calendar.dateComponents([.year, .month, .day], from: since)
             return String(format: "\(field).date >= \"%04d-%02d-%02d\"", day.year!, day.month!, day.day!)
         }
@@ -151,7 +178,50 @@ enum GoogleHealthMapper {
         if let body = point["dailyRespiratoryRate"] as? [String: Any] {
             return daily(body, .respiratoryRate, number(body["breathsPerMinute"]))
         }
+        if let body = point["dailyVo2Max"] as? [String: Any] {
+            // Estimated from age and sex alone, not measured
+            if body["estimated"] as? Bool == true { return [] }
+            return daily(body, .vo2Max, number(body["vo2Max"]))
+        }
+        if let body = point["electrocardiogram"] as? [String: Any] {
+            guard let interval = body["interval"] as? [String: Any], let start = GoogleTime.parse(interval["startTime"]),
+                  let bpm = number(body["beatsPerMinuteAvg"]) else { return [] }
+            let end = GoogleTime.parse(interval["endTime"]) ?? start
+            return [GoogleSample(kind: .heartRate, start: start, end: max(start, end), value: bpm, syncId: id, version: 1)]
+        }
         return []
+    }
+
+    /// What Google's ECG results are called, in the order WatchReading's "class" value counts them.
+    static let ecgResults = [
+        "NORMAL_SINUS_RHYTHM": "Sinus rhythm", "ATRIAL_FIBRILLATION": "Atrial fibrillation",
+        "INCONCLUSIVE": "Inconclusive", "INCONCLUSIVE_HIGH_HEART_RATE": "Inconclusive: high heart rate",
+        "INCONCLUSIVE_LOW_HEART_RATE": "Inconclusive: low heart rate", "UNREADABLE": "Unreadable",
+        "NOT_ANALYZED": "Not analyzed"
+    ]
+
+    /// A Pixel ECG as the watch's "reading" message, so it joins the Galaxy Watch's ECGs: the
+    /// trace in microvolts, 16-bit little-endian, base64.
+    static func ecgReading(_ point: [String: Any]) -> [String: Any]? {
+        guard let name = point["name"] as? String, let body = point["electrocardiogram"] as? [String: Any],
+              let interval = body["interval"] as? [String: Any], let start = GoogleTime.parse(interval["startTime"])
+        else { return nil }
+        var json: [String: Any] = ["id": "google-health-" + name, "kind": "ecg", "at": start.timeIntervalSince1970]
+        if let bpm = number(body["beatsPerMinuteAvg"]) { json["hr"] = bpm }
+        if let hz = number(body["samplingFrequencyHertz"]), hz > 0 { json["hz"] = hz }
+        if let result = body["resultClassification"] as? String, let text = ecgResults[result] { json["result"] = text }
+        let scale = number(body["millivoltsScalingFactor"]).flatMap { $0 > 0 ? $0 : nil } ?? 1
+        if let samples = body["waveformSamples"] as? [Any] {
+            var trace = Data(capacity: samples.count * 2)
+            for sample in samples {
+                let microvolts = (number(sample) ?? 0) / scale * 1000
+                let value = UInt16(bitPattern: Int16(clamping: Int(microvolts.rounded())))
+                trace.append(UInt8(value & 0xff))
+                trace.append(UInt8(value >> 8))
+            }
+            json["trace"] = trace.base64EncodedString()
+        }
+        return json
     }
 
     static func healthSample(_ sample: GoogleSample, device: HKDevice?) -> HKSample {
@@ -176,6 +246,10 @@ enum GoogleHealthMapper {
         case .hrv: return quantity(.heartRateVariabilitySDNN, .secondUnit(with: .milli))
         case .restingHeartRate: return quantity(.restingHeartRate, bpm)
         case .respiratoryRate: return quantity(.respiratoryRate, bpm)
+        case .heartRate: return quantity(.heartRate, bpm)
+        case .vo2Max:
+            let unit = HKUnit.literUnit(with: .milli).unitDivided(by: HKUnit.gramUnit(with: .kilo).unitMultiplied(by: .minute()))
+            return quantity(.vo2Max, unit)
         }
     }
 }
@@ -183,15 +257,14 @@ enum GoogleHealthMapper {
 /// Signs in to Google with the user's own OAuth client, the way Google wants native apps to:
 /// in the system browser, with PKCE and no client secret.
 enum GoogleAuth {
-    static let scopes = [
-        "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
-        "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly"
-    ]
+    static let scopes = Array(Set(GoogleDataType.allCases.map(\.scope))).sorted()
 
     struct Tokens: Codable {
         var access: String
         var expires: Date
         var refresh: String?
+        /// What the user allowed: Google lets them untick some. Nil from an older version.
+        var scopes: [String]?
     }
 
     enum Failure: LocalizedError {
@@ -299,7 +372,8 @@ enum GoogleAuth {
         let lifetime = GoogleHealthMapper.number(json["expires_in"]) ?? 3600
         return Tokens(
             access: access, expires: Date().addingTimeInterval(lifetime - 60),
-            refresh: json["refresh_token"] as? String ?? refresh
+            refresh: json["refresh_token"] as? String ?? refresh,
+            scopes: (json["scope"] as? String)?.split(separator: " ").map(String.init)
         )
     }
 
@@ -354,6 +428,10 @@ final class GoogleHealthSync: ObservableObject {
     @Published private(set) var state: State
     @Published private(set) var lastSync: Date?
     @Published private(set) var lastCount = 0
+    /// A new version reads more than the user allowed when they signed in.
+    @Published private(set) var missesScopes = false
+    /// A Pixel ECG, as the watch's "reading" message.
+    var onECG: (([String: Any]) -> Void)?
     @Published var clientId: String {
         didSet { defaults.set(clientId.trimmingCharacters(in: .whitespaces), forKey: Self.clientIdKey) }
     }
@@ -372,7 +450,7 @@ final class GoogleHealthSync: ObservableObject {
     static let healthTypes: Set<HKSampleType> = [
         HKCategoryType(.sleepAnalysis), HKQuantityType(.oxygenSaturation),
         HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.restingHeartRate),
-        HKQuantityType(.respiratoryRate)
+        HKQuantityType(.respiratoryRate), HKQuantityType(.heartRate), HKQuantityType(.vo2Max)
     ]
 
     init() {
@@ -380,6 +458,13 @@ final class GoogleHealthSync: ObservableObject {
         tokens = GoogleKeychain.load()
         lastSync = defaults.object(forKey: Self.lastSyncKey) as? Date
         state = tokens == nil ? .signedOut : .signedIn
+        missesScopes = Self.missing(tokens) != []
+    }
+
+    /// Asked for but not allowed. Unknown with tokens from before scopes were kept: then nothing.
+    private static func missing(_ tokens: GoogleAuth.Tokens?) -> Set<String> {
+        guard let granted = tokens?.scopes else { return [] }
+        return Set(GoogleAuth.scopes).subtracting(granted)
     }
 
     var isSignedIn: Bool { tokens != nil }
@@ -391,6 +476,7 @@ final class GoogleHealthSync: ObservableObject {
             self.tokens = tokens
             GoogleKeychain.save(tokens)
             state = .signedIn
+            missesScopes = Self.missing(tokens) != []
             await sync()
         } catch GoogleAuth.Failure.cancelled {
             state = tokens == nil ? .signedOut : state
@@ -421,8 +507,12 @@ final class GoogleHealthSync: ObservableObject {
         )
         do {
             var saved = 0
-            for type in GoogleDataType.allCases {
+            let missing = Self.missing(tokens)
+            for type in GoogleDataType.allCases where !missing.contains(type.scope) {
                 let points = try await list(type, since: since)
+                if type == .electrocardiogram {
+                    points.compactMap(GoogleHealthMapper.ecgReading).forEach { onECG?($0) }
+                }
                 let samples = points.flatMap { GoogleHealthMapper.samples($0) }
                     .map { GoogleHealthMapper.healthSample($0, device: device) }
                     .filter { store.authorizationStatus(for: $0.sampleType) == .sharingAuthorized }
@@ -445,7 +535,9 @@ final class GoogleHealthSync: ObservableObject {
     private func accessToken() async throws -> String {
         guard var tokens else { throw GoogleAuth.Failure.signInExpired }
         if tokens.expires < Date() {
+            let granted = tokens.scopes
             tokens = try await GoogleAuth.refresh(tokens, clientId: clientId)
+            if tokens.scopes == nil { tokens.scopes = granted }
             self.tokens = tokens
             GoogleKeychain.save(tokens)
         }
@@ -460,8 +552,7 @@ final class GoogleHealthSync: ObservableObject {
             var url = URLComponents(string: "https://health.googleapis.com/v4/users/me/dataTypes/\(type.rawValue)/dataPoints")!
             var query = [
                 URLQueryItem(name: "filter", value: type.filter(since: since)),
-                // 25 is the most Google allows for sleep
-                URLQueryItem(name: "pageSize", value: type == .sleep ? "25" : "10000")
+                URLQueryItem(name: "pageSize", value: String(type.pageSize))
             ]
             if let pageToken { query.append(URLQueryItem(name: "pageToken", value: pageToken)) }
             url.queryItems = query

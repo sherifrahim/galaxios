@@ -51,8 +51,12 @@ struct GoogleHealthSettings: View {
             Form {
                 Section {
                     Text(Self.message(google))
+                    if google.missesScopes {
+                        Text("Some data isn't allowed, such as ECGs or cardio fitness added in a newer version. Sign in again and leave every box ticked to get it.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 } footer: {
-                    Text("Copies sleep stages, blood oxygen, heart rate variability, resting heart rate and breathing rate from Google's cloud to Apple Health. Health keeps HRV as SDNN; Google measures RMSSD, so those numbers run a little different.")
+                    Text("Copies sleep stages, blood oxygen, heart rate variability, resting heart rate, breathing rate and cardio fitness from Google's cloud to Apple Health. ECGs become PDFs in Files › Galaxios › ECG, because Health takes ECGs only from Apple Watch. Health keeps HRV as SDNN; Google measures RMSSD, so those numbers run a little different.")
                 }
                 Section {
                     TextField("123-abc.apps.googleusercontent.com", text: $google.clientId)
@@ -68,12 +72,12 @@ struct GoogleHealthSettings: View {
                     if google.isSignedIn && google.state != .needsSignIn {
                         Button("Sync now") { Task { await google.sync() } }
                             .disabled(google.state == .syncing)
+                        if google.missesScopes {
+                            Button("Sign in again to allow everything") { signIn() }
+                        }
                         Button("Sign out", role: .destructive) { google.signOut() }
                     } else {
-                        Button("Sign in with Google") {
-                            guard let anchor = Self.window else { return }
-                            Task { await google.signIn(anchor: anchor) }
-                        }
+                        Button("Sign in with Google") { signIn() }
                         .disabled(GoogleAuth.redirectScheme(clientId: google.clientId) == nil)
                     }
                 }
@@ -82,6 +86,11 @@ struct GoogleHealthSettings: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }
+    }
+
+    private func signIn() {
+        guard let anchor = Self.window else { return }
+        Task { await google.signIn(anchor: anchor) }
     }
 
     private static var window: UIWindow? {

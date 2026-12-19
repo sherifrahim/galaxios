@@ -3,7 +3,7 @@
 Wear OS lets other apps on a Pixel Watch read heart rate and activity, but not blood oxygen, heart
 rate variability, skin temperature or sleep stages. The watch sends those to Google's cloud, and
 Galaxios on the iPhone can fetch them from there with the
-[Google Health API](https://developers.google.com/health/about), then save them to Apple Health.
+[Google Health API](https://developers.google.com/health/about), then save them to Apple Health. ECGs go into Galaxios itself.
 
 What it copies:
 
@@ -14,8 +14,16 @@ What it copies:
 | Heart rate variability (RMSSD) | Heart Rate Variability (Health calls it SDNN; RMSSD reads a little different) |
 | Resting heart rate, daily | Resting Heart Rate |
 | Breathing rate, daily | Respiratory Rate |
+| Cardio fitness (VO2 max), daily | Cardio Fitness (VO2 max). Google's estimates from age and sex alone are left out |
+| ECG | A PDF in Files › Galaxios › ECG, with Google's result (such as Sinus rhythm), and its heart rate in Health |
 
-Skin temperature stays out: Apple Health has no place an app can save it.
+Some things stay out:
+
+- **ECG recordings in Health:** Apple Health takes ECGs only from Apple Watch, so they are PDFs instead.
+- **Skin temperature:** Apple Health has no place an app can save it.
+- **Irregular rhythm notifications:** only Apple Watch can save them to Health, and Google lists no
+  Pixel Watch for them in the API.
+- **Steps, heart rate, distance and floors:** the Galaxios watch app already sends them over Bluetooth.
 
 ## Why you need your own Google Cloud project
 
@@ -38,12 +46,14 @@ uses.
 5. In **Data Access › Add or remove scopes**, search for "Google Health API" and add:
    - `.../auth/googlehealth.sleep.readonly`
    - `.../auth/googlehealth.health_metrics_and_measurements.readonly`
+   - `.../auth/googlehealth.activity_and_fitness.readonly` (cardio fitness)
+   - `.../auth/googlehealth.ecg.readonly`
 6. In **Clients › Create client**, choose application type **iOS** and enter the bundle ID that
    your copy of Galaxios is signed with (`com.watchbridge.companion` unless your signing tool
    changed it). Copy the client ID: it ends in `.apps.googleusercontent.com`.
 7. In Galaxios, on the Summary tab, tap **Google Health**, paste the client ID, and tap
    **Sign in with Google**. Google warns that the app isn't verified: that is your own project,
-   so tap **Continue**.
+   so tap **Continue**. Leave every box ticked; whatever you untick is skipped.
 
 The first sync goes back 30 days. After that Galaxios syncs when you open it, at most once an
 hour, and you can tap **Sync now**.
