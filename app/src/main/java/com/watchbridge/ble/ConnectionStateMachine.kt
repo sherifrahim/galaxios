@@ -3,6 +3,7 @@ package com.watchbridge.ble
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.util.Log
+import androidx.annotation.MainThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +28,7 @@ import kotlin.math.min
  * used up (iPhone left behind, out of range), it never gives up: it hands over to
  * Android's low-power background connect, which reconnects when the iPhone is back.
  */
+@MainThread
 class ConnectionStateMachine(
     private val connectionManager: BleConnectionManager,
     private val bondManager: BondManager
@@ -35,12 +37,14 @@ class ConnectionStateMachine(
     companion object {
         private const val TAG = "ConnStateMachine"
         private const val INITIAL_BACKOFF_MS = 1_000L
-        private const val MAX_BACKOFF_MS = 60_000L
+        private const val MAX_BACKOFF_MS = 20_000L
         private const val BACKOFF_MULTIPLIER = 2.0
-        /** Quick attempts (~5 minutes) before switching to the background connect. */
+        /** Quick attempts before switching to the background connect. */
         private const val MAX_RECONNECT_ATTEMPTS = 8
         private const val QUICK_RECONNECT_THRESHOLD_MS = 5_000L
         private const val BOND_GRACE_PERIOD_MS = 35_000L
+        /** Brief pause after tearing down a stale GATT handle before opening a fresh link. */
+        private const val FORCE_RECONNECT_SETTLE_MS = 350L
 
         /** Right after Bluetooth turns on, the paired-device list can take a moment to fill. */
         private const val BONDED_LIST_RETRIES = 10
@@ -66,7 +70,7 @@ class ConnectionStateMachine(
         FAILED
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val _state = MutableStateFlow(State.IDLE)
     val state: StateFlow<State> = _state.asStateFlow()
@@ -81,6 +85,8 @@ class ConnectionStateMachine(
     /** Listener for state machine events. */
     var onSessionReset: (() -> Unit)? = null
     var onDisconnected: (() -> Unit)? = null
+    /** Called on a hard reconnect recovery to refresh the watch's GATT server and wake the iPhone. */
+    var onForceRefreshServer: (() -> Unit)? = null
 
     /**
      * Start monitoring the connection manager's state.
@@ -124,18 +130,32 @@ class ConnectionStateMachine(
     /**
      * Reconnect to the phone paired before. Returns false only if no phone was ever paired
      * (then pairing is needed); a paired phone is always reconnected, never paired again.
+     *
+     * When [force] is true (explicit user "Reconnect" tap), tear down any stalled or half-open
+     * GATT attempt and start completely fresh — avoiding the need to toggle Bluetooth off/on.
      */
-    fun autoConnectToBonded(): Boolean {
+    fun autoConnectToBonded(force: Boolean = false): Boolean {
         if (!bondManager.hasPairedPhone()) return false
 
         autoReconnectEnabled = true
-        // Two requests at once (the switch and its tile): a second attempt would cut off the first
-        if (_state.value == State.CONNECTING || _state.value == State.RECONNECTING) return true
+        if (_state.value == State.READY) return true
         if (!bondManager.isBluetoothEnabled()) {
             // Paired devices can't even be listed with Bluetooth off; connect once it's back on
             onBluetoothStateChanged(enabled = false)
             return true
         }
+        if (force && (_state.value == State.CONNECTING ||
+                _state.value == State.RECONNECTING ||
+                _state.value == State.WAITING_TO_RECONNECT ||
+                _state.value == State.WAITING_FOR_PHONE ||
+                _state.value == State.FAILED ||
+                _state.value == State.DISCONNECTED)
+        ) {
+            forceReconnect("manual")
+            return true
+        }
+        // Two non-forced requests at once: a second attempt would cut off the first
+        if (_state.value == State.CONNECTING || _state.value == State.RECONNECTING) return true
         reconnectToPairedPhone()
         return true
     }
@@ -216,27 +236,41 @@ class ConnectionStateMachine(
     }
 
     /**
-     * Watchdog entry: restart the reconnect cycle when the background connect has silently
-     * died. iOS rotates the iPhone's BLE address every ~15 minutes; a background connect
-     * armed against the stale address never completes, so WAITING_FOR_PHONE can last
-     * forever with the iPhone sitting right there. Tearing down and starting fresh makes
-     * the stack re-resolve the bonded device, which reconnects within seconds.
+     * Watchdog entry: restart the reconnect cycle when the link attempt has silently stalled.
+     * iOS rotates the iPhone's BLE address every ~15 minutes and Samsung's Bluetooth stack can
+     * leave a half-open GATT client handle stuck indefinitely. Tearing down the stale handle,
+     * refreshing our GATT server to nudge iOS, and starting fresh reconnects within seconds
+     * without requiring the user to toggle Bluetooth off and on.
      */
     fun kickReconnect() {
         if (!autoReconnectEnabled) return
         if (!bondManager.isBluetoothEnabled()) return
         val stuckState = _state.value
-        if (stuckState != State.WAITING_FOR_PHONE && stuckState != State.FAILED) return
+        if (stuckState != State.WAITING_FOR_PHONE &&
+            stuckState != State.WAITING_TO_RECONNECT &&
+            stuckState != State.CONNECTING &&
+            stuckState != State.RECONNECTING &&
+            stuckState != State.DISCONNECTED &&
+            stuckState != State.FAILED
+        ) return
         if (!bondManager.hasPairedPhone()) return
+        forceReconnect("watchdog from $stuckState")
+    }
 
-        Log.i(TAG, "Watchdog kick: restarting reconnect cycle from $stuckState")
+    private fun forceReconnect(reason: String) {
+        Log.i(TAG, "Force reconnect ($reason): tearing down stale GATT handle and retrying fresh")
         reconnectJob?.cancel()
-        // Clears the half-open background connect; the DISCONNECTED event this causes is
-        // ignored by handleConnectionStateChange while in WAITING_FOR_PHONE
         connectionManager.disconnectDevice()
+        onForceRefreshServer?.invoke()
         reconnectAttempt = 0
         currentBackoffMs = INITIAL_BACKOFF_MS
-        reconnectToPairedPhone()
+        _state.value = State.RECONNECTING
+        reconnectJob = scope.launch(Dispatchers.Main) {
+            delay(FORCE_RECONNECT_SETTLE_MS)
+            if (autoReconnectEnabled && bondManager.isBluetoothEnabled() && _state.value != State.READY) {
+                reconnectToPairedPhone()
+            }
+        }
     }
 
     /**
@@ -250,14 +284,20 @@ class ConnectionStateMachine(
         }
         _state.value = State.ADVERTISING
         // Don't keep telling the user to look for a watch that isn't visible
-        advertiser.onStartFailed = { _state.compareAndSet(State.ADVERTISING, State.IDLE) }
+        advertiser.onStartFailed = {
+            scope.launch { _state.compareAndSet(State.ADVERTISING, State.IDLE) }
+        }
         autoReconnectEnabled = true
         advertiser.onDeviceConnected = { device ->
-            targetDevice = device
-            reconnectAttempt = 0
-            currentBackoffMs = INITIAL_BACKOFF_MS
-            _state.value = State.CONNECTING
-            connectionManager.connectAfterIncoming(device)
+            // GATT server callbacks arrive on a Bluetooth binder thread.
+            scope.launch {
+                if (_state.value != State.ADVERTISING) return@launch
+                targetDevice = device
+                reconnectAttempt = 0
+                currentBackoffMs = INITIAL_BACKOFF_MS
+                _state.value = State.CONNECTING
+                connectionManager.connectAfterIncoming(device)
+            }
         }
         advertiser.startAdvertising()
         Log.i(TAG, "Started advertising for pairing")
@@ -277,6 +317,8 @@ class ConnectionStateMachine(
     }
 
     private fun handleConnectionStateChange(connState: BleConnectionManager.ConnectionState) {
+        if (!autoReconnectEnabled || _state.value == State.BLUETOOTH_OFF) return
+
         when (connState) {
             BleConnectionManager.ConnectionState.CONNECTING -> {
                 // A background connect stays "waiting" until the iPhone actually shows up
@@ -324,7 +366,7 @@ class ConnectionStateMachine(
                 if (previousState == State.IDLE ||
                     previousState == State.WAITING_TO_RECONNECT ||
                     previousState == State.WAITING_FOR_PHONE ||
-                    previousState == State.BLUETOOTH_OFF
+                    previousState == State.FAILED
                 ) return
 
                 val wasReady = previousState == State.READY || previousState == State.CONNECTED ||
