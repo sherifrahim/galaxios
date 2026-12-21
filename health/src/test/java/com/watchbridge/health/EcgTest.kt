@@ -1,5 +1,7 @@
 package com.watchbridge.health
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -58,6 +60,12 @@ class EcgTest {
 
         val maxAbs = clean.maxOf { abs(it) }
         assertTrue("Clean trace should fit comfortably in ±5 mV, was $maxAbs", maxAbs in 0.5f..5.0f)
+
+        val analysis = Ecg.analyze(raw, hz)
+        assertNotNull(analysis.hr)
+        assertTrue("Expected ~70 bpm, got ${analysis.hr}", analysis.hr!! in 68..72)
+        assertEquals(EcgRhythm.SINUS, analysis.rhythm)
+        assertTrue("Expected high regularity, got ${analysis.regularity}", analysis.regularity >= 90)
     }
 
     @Test
@@ -79,5 +87,61 @@ class EcgTest {
         val up = sorted[(sorted.size * 0.99).toInt()]
         val down = -sorted[(sorted.size * 0.01).toInt()]
         assertTrue("Inverted trace should be flipped upright (up=$up, down=$down)", up > down)
+        assertEquals(EcgRhythm.SINUS, Ecg.analyze(inverted, hz).rhythm)
+    }
+
+    @Test
+    fun classifiesLowAndHighHeartRates() {
+        val lowTrace = synthTrace(List(22) { 60f / 44f })
+        val low = Ecg.analyze(lowTrace, hz)
+        assertEquals(EcgRhythm.LOW_HR, low.rhythm)
+        assertTrue(low.hr!! in 42..46)
+
+        val highTrace = synthTrace(List(58) { 60f / 118f })
+        val high = Ecg.analyze(highTrace, hz)
+        assertEquals(EcgRhythm.HIGH_HR, high.rhythm)
+        assertTrue(high.hr!! in 115..121)
+    }
+
+    @Test
+    fun flagsIrregularAfibLikeRhythm() {
+        val pattern = listOf(0.58f, 0.96f, 0.64f, 1.12f, 0.55f, 0.89f, 0.62f, 1.05f, 0.71f, 0.52f)
+        val rr = List(36) { pattern[it % pattern.size] }
+        val irregular = synthTrace(rr, dcOffsetMv = 30f, driftMv = 5f)
+        val analysis = Ecg.analyze(irregular, hz)
+        assertEquals(EcgRhythm.IRREGULAR, analysis.rhythm)
+    }
+
+    @Test
+    fun ignoresOpeningFingerLandingWobble() {
+        val rr = List(35) { 60f / 70f }
+        val trace = synthTrace(rr, dcOffsetMv = 40f, driftMv = 6f, noisyFirstSeconds = 4f)
+        val analysis = Ecg.analyze(trace, hz)
+        assertEquals(EcgRhythm.SINUS, analysis.rhythm)
+        assertTrue("Expected ~70 bpm, got ${analysis.hr}", analysis.hr!! in 68..72)
+    }
+
+    @Test
+    fun doesNotDoubleTriggerTallTWavesAsAfib() {
+        // Resting ~60 bpm sinus rhythm with gentle respiratory sinus arrhythmia and tall broad T-waves
+        val rr = List(30) { i -> 1.0f + 0.06f * sin(2.0 * PI * i / 6.0).toFloat() }
+        val base = synthTrace(rr, dcOffsetMv = 35f, driftMv = 4f)
+        // Add extra-tall broad T-waves (0.55 mV, 50 ms width) that fooled raw amplitude thresholds
+        val beatTimes = mutableListOf<Float>()
+        var t = 0.4f
+        for (r in rr) { beatTimes += t; t += r }
+        val withTallT = base.mapIndexed { i, v ->
+            val sec = i / hz
+            var extra = 0f
+            for (bt in beatTimes) {
+                val dt = sec - (bt + 0.26f)
+                if (abs(dt) < 0.16f) extra += 0.45f * exp(-(dt * dt) / (2f * 0.045f * 0.045f))
+            }
+            v + extra
+        }
+        val analysis = Ecg.analyze(withTallT, hz)
+        assertEquals(EcgRhythm.SINUS, analysis.rhythm)
+        assertTrue("Expected ~60 bpm, got ${analysis.hr}", analysis.hr!! in 57..63)
+        assertTrue("Expected regularity >= 80, got ${analysis.regularity}", analysis.regularity >= 80)
     }
 }
