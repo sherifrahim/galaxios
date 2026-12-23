@@ -231,7 +231,7 @@ final class Companion: ObservableObject {
             readings.add(reading)
             Task {
                 // Health first: the watch keeps sending it until the iPhone says it's saved
-                if await link.health.save(reading: reading, watch: link.details?.model) {
+                if await link.health.save(reading: reading, watch: link.details) {
                     link.send(Message.json("gotReading", ["id": reading.id]))
                 }
             }
@@ -325,7 +325,7 @@ final class Companion: ObservableObject {
 
     func saveToHealth() async {
         for workout in library.workouts where library.notes[workout.id]?.isSavedToHealth != true {
-            guard await link.health.save(workout, name: library.name(of: workout), watch: link.details?.model)
+            guard await link.health.save(workout, name: library.name(of: workout), watch: link.details)
             else { return }
             library.update(workout.id) { $0.isSavedToHealth = true }
         }

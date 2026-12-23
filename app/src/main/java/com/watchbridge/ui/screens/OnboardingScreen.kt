@@ -18,6 +18,7 @@ import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.watchbridge.R
+import com.watchbridge.phone.WatchModel
 import com.watchbridge.ui.components.CapsuleButton
 import com.watchbridge.ui.components.Footnote
 import com.watchbridge.ui.components.IconBadge
@@ -31,7 +32,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
             Box(Modifier.padding(top = 4.dp)) { IconBadge(R.drawable.ic_galaxios, SystemColors.Blue, 52.dp) }
         }
         item { Text("Welcome to\nGalaxios", style = MaterialTheme.typography.title2, textAlign = TextAlign.Center) }
-        item { Footnote("Your iPhone and your Galaxy Watch, together.") }
+        item { Footnote("Your iPhone and your ${WatchModel.family}, together.") }
         item { Feature(R.drawable.ic_notif_social, SystemColors.Green, "Notifications", "And calls, on your wrist") }
         item { Feature(R.drawable.ic_health, SystemColors.Pink, "Health", "Into Apple Health") }
         item { Feature(R.drawable.ic_run, SystemColors.Orange, "Workouts", "With map and splits") }
