@@ -63,7 +63,7 @@ Samsung's sensors on the watch: heart rate, blood oxygen, skin temperature, HRV 
 
 - a Galaxy Watch. You can set it up with any Android phone, or [without one](SETUP.md#no-android-phone),
 - a computer, for the first install,
-- for the iPhone app, iOS 17 or newer and an Apple ID. A free one works, but Apple then lets the app run for 7 days at a time; SideStore renews it on the iPhone.
+- for the iPhone app, iOS 17 or newer and an Apple ID. A free one works, but Apple then lets the app run for 7 days at a time; [BariStore](SETUP.md#update-it-without-the-pc) renews it on the iPhone.
 
 Both apps are on the [releases page](https://github.com/sherifrahim/galaxios/releases/latest).
 

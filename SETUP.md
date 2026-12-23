@@ -88,23 +88,61 @@ With a free Apple ID, Apple lets an app run for 7 days. Auto Refresh renews it w
 
 ### Update it without the PC
 
-[SideStore](https://sidestore.io) installs and renews apps on the iPhone itself. It counts as one of the 3 apps. You need the PC once, to put SideStore on the iPhone. Tried on 11 December 2026 with SideStore 0.7.0-alpha and iOS 27.2: it renewed itself and installed and renewed Galaxios, and the data stayed. Updated to Galaxios 1.6.0 with Clash Mi on 17 December. It's still an alpha, so parts of this may change.
+[BariStore](https://github.com/barismd/BariStore) installs and renews apps on the iPhone itself. It's free and open source, and runs inside a-Shell mini, an app from the App Store. So it can't expire itself and doesn't use one of your 3 apps. It needs iOS 27. On older versions, use [SideStore](#ios-26-or-older-sidestore).
 
-**1. Let the iPhone reach itself.** SideStore used LocalDevVPN for this, which Apple removed from the App Store in December 2026. If you had it before, you can download it again from your purchases. Otherwise the app **Clash Mi** does the same with a small profile. You don't need a server.
+Tried on 23 December 2026 with BariStore 1.6.5 and iOS 27.3: it updated Galaxios to 1.6.1 and renewed it, and the data, Apple Health and the widget stayed. It's a young project, so parts of this may change.
+
+**1. Let the iPhone reach itself.** The app **Clash Mi** does this with a small profile. You don't need a server.
 
 1. Install [Clash Mi](https://apps.apple.com/app/id6744321968) from the App Store. Next to **My Profiles**, tap **+ > Add Profile Link**, paste this and tap the check mark. It only sends the address 10.7.0.1 back to your iPhone; everything else goes on as before:
    ```
    https://raw.githubusercontent.com/barismd/BariStore/107304df84ff4c1077a414b704ca91b1479a9bc1/docs/loopback.yaml
    ```
-2. Leave the mode on **Rule**, turn on the switch at the top and allow the VPN. It has to run whenever SideStore installs or renews something, and the iPhone has to be on Wi-Fi.
+2. Leave the mode on **Rule**, turn on the switch at the top and allow the VPN. It has to run whenever an app is installed or renewed, and the iPhone has to be on Wi-Fi.
 
-Used the app **Clash** with a module before? It stopped sending 10.7.0.1 back in December 2026, so SideStore says it can't reach the device even while Clash runs. Turn it off and use Clash Mi.
+**2. Install BariStore.** Get [a-Shell mini](https://apps.apple.com/app/id1543537943) from the App Store, open it, paste this and press return:
 
-**2. Install SideStore.** Download its `.ipa` from [sidestore.io](https://sidestore.io) and install it with Impactor, like Galaxios above. Then, in Impactor's **Utilities**, turn on **Use Remote Pairing (17.4+)** and choose **Install Pairing** for SideStore. Allow SideStore under **VPN & Device Management** on the iPhone and open it.
+```
+curl -fsSL https://barismd.github.io/BariStore/install.sh | sh
+```
 
-**3. Connect it.** In SideStore, under **Settings > Connection Config**, turn **Use Local VPN** off, enter the Device IP `10.7.0.1` and the RemotePair Port `49152`, and tap **Confirm**. Close SideStore in the app switcher and open it again. **Settings > Health Check** should now be green. If the iPhone isn't reachable, restart it and connect Clash Mi again.
+Then type `baristore`. Allow it to use the local network. It takes you through the rest:
 
-**4. Sign in** with the **same Apple ID** as in Impactor, so that it updates the Galaxios you have.
+- **Pairing:** start it, then go to **Settings > Privacy & Security > Developer Mode** and tap **Pair with BariStore**. The code to type is in the small floating window.
+- **Signing in:** use the **same Apple ID** as in Impactor, so that it updates the Galaxios you have.
+
+**3. Install Galaxios from it.** Under **Options > Sources**, add `https://raw.githubusercontent.com/sherifrahim/galaxios/main/apps.json`. Then search for Galaxios under **Featured**, open **Advanced** and change two things before you tap **Install**:
+
+- **App ID:** choose **Its own App ID**, which says that it replaces Galaxios. **Don't leave it on New App ID:** you would get a second, empty Galaxios.
+- **Use main profile:** turn it off, so the widget keeps its own App ID.
+
+If it asks to revoke a certificate, a free Apple ID has no room for another one. Apps signed with the old one may stop opening until you install them again, and this can't be undone.
+
+**4. Let it renew by itself.** In the iPhone's **Shortcuts** app, tap **+**, then **Edit**, and add these actions in this order:
+
+1. **Set VPN**, set to **Connect** and **Clash Mi**
+2. **Wait**, set to 10 seconds
+3. **Execute Long Command**, the one from a-Shell mini, with the command `baristore refresh`
+4. **Show Notification**. It fills in the result of the command by itself.
+5. **Set VPN**, set to **Disconnect** and **Clash Mi**, if you don't want the VPN on all the time
+
+Tap play once to try it. It should say "1 app refreshed, valid for 7 days." Then add **Automation > Time of Day** to the same shortcut, with a time when the iPhone is at home on Wi-Fi and **Repeat** on **Every Day**. Leave **Enabled** on.
+
+**From then on**, new versions of Galaxios show up in BariStore under **My Apps > Updates**. Don't use Impactor for Galaxios any more: it would sign it with another certificate. To turn its **Auto Refresh** off, click its icon next to the Windows clock, then **Auto-Refresh Apps > Galaxios > Forget App**.
+
+If **Apple Health** can't be turned on afterwards, Apple hasn't allowed it for your copy yet. Installing Galaxios with Impactor first, as above, takes care of that.
+
+### iOS 26 or older: SideStore
+
+[SideStore](https://sidestore.io) does the same, but it's an app you have to renew as well, and it counts as one of the 3. If it misses its own renewal, it stops opening ("No Longer Available") and has to be installed again. You need the PC to put it on the iPhone. Tried in December 2026 with SideStore 0.7.0-alpha and iOS 27.2.
+
+Set up **Clash Mi** first, as in step 1 above. If you use the older app **Clash** with a module, turn it off: it stopped sending 10.7.0.1 back in December 2026.
+
+**1. Install SideStore.** Download its `.ipa` from [sidestore.io](https://sidestore.io) and install it with Impactor, like Galaxios above. Then, in Impactor's **Utilities**, turn on **Use Remote Pairing (17.4+)** and choose **Install Pairing** for SideStore. Allow SideStore under **VPN & Device Management** on the iPhone and open it.
+
+**2. Connect it.** In SideStore, under **Settings > Connection Config**, turn **Use Local VPN** off, enter the Device IP `10.7.0.1` and the RemotePair Port `49152`, and tap **Confirm**. Close SideStore in the app switcher and open it again. **Settings > Health Check** should now be green. If the iPhone isn't reachable, restart it and connect Clash Mi again.
+
+**3. Sign in** with the **same Apple ID** as in Impactor, so that it updates the Galaxios you have.
 
 - **If you get error 503**, Apple is refusing the name SideStore gives itself ([known problem](https://github.com/SideStore/SideStore/issues/1745)). Under **Settings > User Customizations**, turn **On-Device Anisette** off. Under **Anisette Client Configuration**, enter the two lines below and tap **Save Overrides**. Then tap **Reset adi.pb**, keep the header customizations, choose **jkcoxson** under **Settings > Anisette Servers**, restart SideStore and sign in again. That server belongs to the developer of LocalDevVPN, not to Apple. Apple then lists a MacBook Pro among your devices: leave it there.
   ```
@@ -116,20 +154,11 @@ Used the app **Clash** with a module before? It stopped sending 10.7.0.1 back in
 - **It asks to revoke the old certificate.** With a free Apple ID it has to. Apps you installed with Impactor or AltServer may stop opening until you install them again, and this can't be undone.
 - **Then tap Revoke and Resign Now.** SideStore closes. Open it again and sign in once more: it signs you out the first time after this.
 
-**5. Add Galaxios.** Under **Sources**, add `https://raw.githubusercontent.com/sherifrahim/galaxios/main/apps.json` and install Galaxios from there. If it asks about extensions, choose **Keep App Extensions (Register App ID for Each Extension)**: that's the widget.
+**4. Add Galaxios.** Under **Sources**, add `https://raw.githubusercontent.com/sherifrahim/galaxios/main/apps.json` and install Galaxios from there. If it asks about extensions, choose **Keep App Extensions (Register App ID for Each Extension)**: that's the widget.
 
-**6. Let it renew by itself.** SideStore has a **Background Refresh** switch, but we haven't seen it do anything. A daily shortcut does work. In the iPhone's **Shortcuts** app (these are the steps on iOS 27), tap **+**, then **Edit**, and add these actions in this order:
+**5. Let it renew by itself.** Make the shortcut from step 4 above, but with **Refresh All Apps** from SideStore instead of **Execute Long Command** and **Show Notification**. Tap the arrow next to it and turn **Show When Run** off. If you disconnect the VPN at the end, add a **Wait** of about 75 seconds before that. On older iOS versions, make the shortcut first and then run it from the **Automation** tab, with **Run Immediately**. You can see every run under **Settings > View Refresh Attempts** in SideStore.
 
-1. **Set VPN**, set to **Connect** and **Clash Mi**
-2. **Wait**, set to 10 seconds
-3. **Refresh All Apps**, the one from SideStore. Tap the arrow next to it and turn **Show When Run** off.
-
-Tap play once to try it. Then add **Automation > Time of Day** to the same shortcut, with a time when the iPhone is at home on Wi-Fi and **Repeat** on **Every Day**. Leave **Automation** on. On older iOS versions, make the shortcut first and then run it from the **Automation** tab, with **Run Immediately**. You can see every run under **Settings > View Refresh Attempts** in SideStore.
-
-**From then on**, SideStore shows new versions under **My Apps**, where you tap **Update**. Both apps start again at 7 days with every daily run, so a missed night doesn't matter. Don't use Impactor for these apps any more: it would sign them with another certificate. To turn its **Auto Refresh** off, click its icon next to the Windows clock, then **Auto-Refresh Apps > the app > Forget App**, for both apps.
-
-
-If **Apple Health** can't be turned on afterwards, Apple hasn't allowed it for your copy yet. Installing Galaxios with Impactor first, as above, takes care of that.
+New versions show up under **My Apps**, where you tap **Update**.
 
 ### Set it up
 
