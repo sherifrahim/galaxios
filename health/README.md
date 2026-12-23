@@ -18,9 +18,9 @@ It is a watch app of its own because it uses Samsung's [Health Sensor SDK](https
 2. Put `libs/samsung-health-sensor-api-<version>.aar` from the zip here as `health/libs/samsung-health-sensor-api.aar`. The folder is ignored by git: don't publish it.
 3. Run `build.ps1`. With the SDK in place it builds `health/build/outputs/apk/release/health-release.apk` too, signed with the same key as Galaxios, and `install-watch.ps1` installs it.
 
-## Turn on Health Platform's developer mode
+## Developer mode
 
-Without Samsung's approval, its sensor service talks only to apps on a watch in developer mode. On the watch, open **Settings > Apps > Health Platform** (or **Health Sensor Service**), and tap the title at the top quickly about ten times, until **[Dev mode]** shows under it. Newer versions show a Developer mode switch instead.
+Without Samsung's approval, its sensor service answers only on a watch in developer mode, which Samsung means for testing your own app: see [Samsung's page](https://developer.samsung.com/health/sensor/guide/developer-mode.html).
 
 ## Notes
 
