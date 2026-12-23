@@ -359,7 +359,16 @@ class WatchBridgeService : Service() {
         registerReceiver(screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
 
         // Before the phone connects, so it finds the health and battery services right away
-        healthServer = HealthGattServer(this).apply { start() }
+        healthServer = HealthGattServer(this).apply {
+            onPhoneConnected = { device ->
+                serviceScope.launch(Dispatchers.Main) {
+                    if (!PhoneSwitch.isAndroid(this@WatchBridgeService)) {
+                        sm.onPhoneReachedServer(device)
+                    }
+                }
+            }
+            start()
+        }
         sm.onForceRefreshServer = {
             val now = SystemClock.elapsedRealtime()
             if (bondMgr.isBluetoothEnabled() &&
@@ -484,6 +493,7 @@ class WatchBridgeService : Service() {
         if (state != ConnectionStateMachine.State.WAITING_FOR_PHONE &&
             state != ConnectionStateMachine.State.WAITING_TO_RECONNECT &&
             state != ConnectionStateMachine.State.CONNECTING &&
+            state != ConnectionStateMachine.State.CONNECTED &&
             state != ConnectionStateMachine.State.RECONNECTING &&
             state != ConnectionStateMachine.State.DISCONNECTED &&
             state != ConnectionStateMachine.State.FAILED

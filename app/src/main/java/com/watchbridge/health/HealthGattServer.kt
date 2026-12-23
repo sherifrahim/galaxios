@@ -107,6 +107,9 @@ class HealthGattServer(private val context: Context) {
     @Volatile private var payloadSize = DEFAULT_PAYLOAD
     private var transfer: Job? = null
 
+    /** Notified on a binder thread when a bonded iPhone connects to this GATT server. */
+    var onPhoneConnected: ((BluetoothDevice) -> Unit)? = null
+
     /** A long value is read in pieces, which must all come from the same snapshot. */
     @Volatile private var detailsSnapshot = ByteArray(0)
 
@@ -344,6 +347,9 @@ class HealthGattServer(private val context: Context) {
             }
             updateListening()
             Log.i(TAG, "Phone ${if (connected) "connected" else "disconnected"}")
+            if (connected && isTrusted(device)) {
+                onPhoneConnected?.invoke(device)
+            }
         }
 
         override fun onServiceAdded(status: Int, service: BluetoothGattService) {

@@ -144,7 +144,9 @@ class ConnectionStateMachine(
             onBluetoothStateChanged(enabled = false)
             return true
         }
+        val isBonding = connectionManager.connectionState.value == BleConnectionManager.ConnectionState.BONDING
         if (force && (_state.value == State.CONNECTING ||
+                (_state.value == State.CONNECTED && !isBonding) ||
                 _state.value == State.RECONNECTING ||
                 _state.value == State.WAITING_TO_RECONNECT ||
                 _state.value == State.WAITING_FOR_PHONE ||
@@ -246,15 +248,46 @@ class ConnectionStateMachine(
         if (!autoReconnectEnabled) return
         if (!bondManager.isBluetoothEnabled()) return
         val stuckState = _state.value
+        val isBonding = connectionManager.connectionState.value == BleConnectionManager.ConnectionState.BONDING
         if (stuckState != State.WAITING_FOR_PHONE &&
             stuckState != State.WAITING_TO_RECONNECT &&
             stuckState != State.CONNECTING &&
+            !(stuckState == State.CONNECTED && !isBonding) &&
             stuckState != State.RECONNECTING &&
             stuckState != State.DISCONNECTED &&
             stuckState != State.FAILED
         ) return
         if (!bondManager.hasPairedPhone()) return
         forceReconnect("watchdog from $stuckState")
+    }
+
+    /**
+     * Called when the paired iPhone connects to our HealthGattServer. If the watch's own
+     * GATT client (ANCS/AMS) is waiting, disconnected, or stuck, wake it up immediately
+     * instead of waiting for backoff or the watchdog.
+     */
+    fun onPhoneReachedServer(device: BluetoothDevice) {
+        if (!autoReconnectEnabled || !bondManager.isBluetoothEnabled()) return
+        if (!isPairedIphone(device)) return
+        val current = _state.value
+        if (current == State.READY ||
+            current == State.ADVERTISING ||
+            current == State.NOT_SHARING ||
+            current == State.CONNECTING ||
+            current == State.RECONNECTING
+        ) return
+        if (current == State.CONNECTED && connectionManager.isConnected) return
+        Log.i(TAG, "Paired iPhone reached HealthGattServer while $current — reconnecting immediately")
+        targetDevice = device
+        reconnectAttempt = 0
+        currentBackoffMs = INITIAL_BACKOFF_MS
+        reconnectJob?.cancel()
+        if (current == State.CONNECTED) {
+            // Stale CONNECTED with no active GATT client handle: reset state without restarting HealthGattServer
+            connectionManager.disconnectDevice()
+            _state.value = State.DISCONNECTED
+        }
+        connectTo(device)
     }
 
     private fun forceReconnect(reason: String) {

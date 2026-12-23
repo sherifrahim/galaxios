@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import no.nordicsemi.android.ble.BleManager
 import no.nordicsemi.android.ble.ConnectionPriorityRequest
+import no.nordicsemi.android.ble.observer.ConnectionObserver
 import java.util.UUID
 
 /**
@@ -108,6 +109,27 @@ class BleConnectionManager(
     private var onAmsReady: (() -> Unit)? = null
     private var onAmsRemoteCommands: ((ByteArray) -> Unit)? = null
     private var onAmsEntityUpdate: ((ByteArray) -> Unit)? = null
+
+    init {
+        setConnectionObserver(object : ConnectionObserver {
+            override fun onDeviceConnecting(device: BluetoothDevice) {}
+            override fun onDeviceConnected(device: BluetoothDevice) {}
+            override fun onDeviceFailedToConnect(device: BluetoothDevice, reason: Int) {}
+            override fun onDeviceReady(device: BluetoothDevice) {}
+            override fun onDeviceDisconnecting(device: BluetoothDevice) {}
+            override fun onDeviceDisconnected(device: BluetoothDevice, reason: Int) {
+                // Nordic does not invoke onServicesInvalidated() a second time on disconnect if
+                // services were already invalidated right before the link dropped (e.g. iOS
+                // sending onServiceChanged() just before turning Bluetooth off). Always move to
+                // DISCONNECTED here so the state machine cannot freeze in State.CONNECTED.
+                clearSessionState()
+                refreshedServices = false
+                if (_connectionState.value != ConnectionState.DISCONNECTED) {
+                    _connectionState.value = ConnectionState.DISCONNECTED
+                }
+            }
+        })
+    }
 
     override fun log(priority: Int, message: String) {
         Log.println(priority, TAG, message)
@@ -610,7 +632,7 @@ class BleConnectionManager(
         writeAmsSubscriptions(entityUpdate)
     }
 
-    override fun onServicesInvalidated() {
+    private fun clearSessionState() {
         notificationSourceChar = null
         controlPointChar = null
         dataSourceChar = null
@@ -623,6 +645,10 @@ class BleConnectionManager(
         currentGatt = null
         cancelBondTimeout()
         unregisterBondReceiver()
+    }
+
+    override fun onServicesInvalidated() {
+        clearSessionState()
         if (isConnected) {
             // Only the services are out of date; the library looks them up again by itself
             _connectionState.value = ConnectionState.DISCOVERING_SERVICES
