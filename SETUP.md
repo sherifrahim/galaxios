@@ -25,10 +25,10 @@ Apps on the watch use the watch's own Wi-Fi or LTE for internet, not the iPhone'
 
 Skip this if the watch already shows a watch face.
 
-1. Set up the watch in Galaxy Wearable.
+1. Set up the watch in Galaxy Wearable (on a Pixel Watch, in the Pixel Watch app).
 2. On the watch, connect to your Wi-Fi and sign in to your Google account.
 
-Then **turn off Bluetooth on the Android phone**, and keep it off while you pair the iPhone. The watch can't be seen by the iPhone while it is connected to another phone. Don't press Reset or Disconnect in Galaxy Wearable: that can erase the watch.
+Then **turn off Bluetooth on the Android phone**, and keep it off while you pair the iPhone. The watch can't be seen by the iPhone while it is connected to another phone. Don't press Reset or Disconnect in Galaxy Wearable or the Pixel Watch app: that can erase the watch.
 
 ## 2. Install the app on the watch
 
@@ -44,14 +44,14 @@ To update from version 1.1, run it again: in that version, opening Settings on t
 
 It says what to tap on the watch, installs `Galaxios.apk`, allows Bluetooth, notifications and calls, and exempts the app from battery saving.
 
-Then check Samsung's own list on the watch: **Settings > Battery > More battery settings > Sleeping apps**. Galaxios must not be in it.
+Then, on a Galaxy Watch, check Samsung's own list on the watch: **Settings > Battery > More battery settings > Sleeping apps**. Galaxios must not be in it. A Pixel Watch has no such list.
 
 ## 3. Pair the iPhone
 
 1. On the watch, in Galaxios: **Get Started**, then **Connect**, then **Start Pairing**. Wait for "Ready to Pair".
 2. On the iPhone: **Settings > Bluetooth**, tap **Galaxios**, then **Pair**. Allow notifications if it asks.
 3. Tap the **ⓘ** next to Galaxios and turn on **Share System Notifications**. For replies, contacts and recent calls on the watch, turn on **Sync Contacts** and **Show Notifications** there too, if your iPhone lists them.
-4. For calls, tap the watch in that Bluetooth list once more. After pairing the iPhone may list it as **Galaxy Watch** instead of Galaxios. The iPhone drops calls from the watch now and then (out of range, a restart) and only reconnects them when you tap it there again. The watch tells you when that happens. Until then, calls still ring on the watch, but answering takes the call on the iPhone.
+4. For calls, tap the watch in that Bluetooth list once more. After pairing the iPhone may list it under the watch's own name, such as **Galaxy Watch** or **Pixel Watch**, instead of Galaxios. The iPhone drops calls from the watch now and then (out of range, a restart) and only reconnects them when you tap it there again. The watch tells you when that happens. Until then, calls still ring on the watch, but answering takes the call on the iPhone.
 
 Test it with the iPhone locked: send yourself a message, then have someone call you.
 
@@ -164,7 +164,7 @@ Contacts, replies and sharing only use Bluetooth while you use them. The watch a
 - **The iPhone doesn't list Galaxios:** check that the Android phone's Bluetooth is off and the watch says "Ready to Pair". Turn the iPhone's Bluetooth off and on. If it still isn't there, install the free **nRF Connect** app on the iPhone, scan, and connect to Galaxios once from there.
 - **Connected, but no notifications:** turn on Share System Notifications (step 3.3).
 - **Pairing fails or loops:** forget Galaxios on the iPhone and the iPhone on the watch, then pair again.
-- **"Calls ring on the iPhone only" on the watch:** on the iPhone, open **Settings > Bluetooth** and tap **Galaxy Watch** (step 3.4).
+- **"Calls ring on the iPhone only" on the watch:** on the iPhone, open **Settings > Bluetooth** and tap the watch, **Galaxy Watch** or **Pixel Watch** (step 3.4).
 - **Stops after a while:** check Sleeping apps again (step 2).
 - **A crossed-out phone on the watch face:** that is the Android phone the watch was set up with, not the iPhone. In the watch's **Settings**, under **Advanced > Status indicators**, choose the option that slides them in and out: they then show for a moment only. This goes for the charging and Do Not Disturb icons too.
 - **Anything else:** with the watch still connected to this PC, save a log and read it before sharing it, because it can contain notification text:

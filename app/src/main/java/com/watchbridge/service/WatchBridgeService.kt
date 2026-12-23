@@ -37,6 +37,7 @@ import com.watchbridge.notification.CallNotificationHandler
 import com.watchbridge.notification.NotificationActionReceiver
 import com.watchbridge.notification.NotificationRenderer
 import com.watchbridge.phone.PhoneLink
+import com.watchbridge.phone.WatchModel
 import com.watchbridge.settings.SettingsManager
 import com.watchbridge.tile.ConnectionTileService
 import com.watchbridge.tile.MediaTileService
@@ -577,11 +578,11 @@ class WatchBridgeService : Service() {
         val notification = NotificationCompat.Builder(this, WatchBridgeApp.CONNECTION_ALERTS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_phone)
             .setContentTitle("Calls ring on the iPhone only")
-            .setContentText("On the iPhone: Settings > Bluetooth > tap Galaxy Watch")
+            .setContentText("On the iPhone: Settings > Bluetooth > tap ${WatchModel.family}")
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
                     "The iPhone has disconnected calls from the watch. To talk on the watch again, " +
-                        "open Settings > Bluetooth on the iPhone and tap Galaxy Watch. Until then, " +
+                        "open Settings > Bluetooth on the iPhone and tap ${WatchModel.family}. Until then, " +
                         "answering on the watch answers on the iPhone."
                 )
             )

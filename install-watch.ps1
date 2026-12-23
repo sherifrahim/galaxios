@@ -1,5 +1,5 @@
 <#
-Installs Galaxios on a Galaxy Watch (Wear OS) over Wi-Fi and gives it the permissions it needs.
+Installs Galaxios on a Galaxy Watch, Pixel Watch or other Wear OS watch over Wi-Fi and gives it the permissions it needs.
 
   powershell -ExecutionPolicy Bypass -File .\install-watch.ps1
 
@@ -52,6 +52,7 @@ if ($watches.Count -eq 0) {
 
 On the watch (same Wi-Fi as this PC):
   1. Settings > About watch > Software information > tap "Software version" until developer mode turns on
+     (Pixel Watch: Settings > System > About > Versions > tap "Build number" seven times)
   2. Settings > Developer options > turn on ADB debugging, then Wireless debugging
   3. In Wireless debugging, tap "Pair new device"
 '@
