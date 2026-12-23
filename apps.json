@@ -34,6 +34,15 @@
                                         },
                      "versions":  [
                                       {
+                                          "version":  "1.6.1",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-23",
+                                          "localizedDescription":  "**Fixed**\n\n- The watch reconnects by itself, usually within seconds, after Bluetooth was off or you walked out of range. It could get stuck on \"Connecting…\" before (#9, by @MOYUNXUAN4).\n- ECG on the Galaxy Watch6: it finds your heart rate now (#4, by @pedro-canedo), and the PDF shows the real trace instead of a flat line (#9, by @MOYUNXUAN4).\n\n**New**\n\n- A welcome note in both apps for new users. You can set up the watch without an Android phone: see SETUP.md (#5, found by @alangreece89).\n- The ECG shows a rhythm label and how regular it was, on the watch and in the PDF. It\u0027s experimental and has only been tried on a few recordings.\n- Galaxios Health can be switched between English and Chinese.\n\nThe ECG and language parts need Galaxios Health. If you use it, pull the latest code and build it again: see health/README.md. For fitness and wellness only. The ECG is not a medical device, and the label can\u0027t tell you whether you have a heart condition.\n\nIf you\u0027re testing 1.6.0 test 3, stay on that one: the Pixel Watch and Google Health parts aren\u0027t in 1.6.1 yet.\n\n**Updating**\n\nOn the watch: Galaxios \u003e Settings \u003e Updates. On the iPhone: SideStore.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.6.1/Galaxios.ipa",
+                                          "size":  1729528,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
                                           "version":  "1.6.0",
                                           "buildVersion":  "1",
                                           "date":  "2026-12-17",
