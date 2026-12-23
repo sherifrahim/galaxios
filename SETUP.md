@@ -23,12 +23,22 @@ Apps on the watch use the watch's own Wi-Fi or LTE for internet, not the iPhone'
 
 ## 1. Set up the watch with your Android phone
 
-Skip this if the watch already shows a watch face.
+Skip this if the watch already shows a watch face. No Android phone? See [below](#no-android-phone).
 
 1. Set up the watch in Galaxy Wearable (on a Pixel Watch, in the Pixel Watch app).
 2. On the watch, connect to your Wi-Fi and sign in to your Google account.
 
 Then **turn off Bluetooth on the Android phone**, and keep it off while you pair the iPhone. The watch can't be seen by the iPhone while it is connected to another phone. Don't press Reset or Disconnect in Galaxy Wearable or the Pixel Watch app: that can erase the watch.
+
+### No Android phone?
+
+You can skip the phone setup on the watch itself. A user found this ([#5](https://github.com/sherifrahim/galaxios/issues/5)); we haven't tried it ourselves yet.
+
+1. On the watch's welcome screen, tap the **Wear icon** about 5 times.
+2. Then hold the same icon for 3 to 4 seconds. The watch skips to its home screen.
+3. Connect the watch to your Wi-Fi in its **Settings**, and go on with step 2.
+
+If it doesn't work on your watch, borrow an Android phone for the first setup.
 
 ## 2. Install the app on the watch
 

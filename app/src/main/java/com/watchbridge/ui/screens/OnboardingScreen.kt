@@ -39,6 +39,9 @@ fun OnboardingScreen(onComplete: () -> Unit) {
         item {
             Footnote("Allow Bluetooth when asked, then pair: this watch shows up as Galaxios in your iPhone's Bluetooth settings.")
         }
+        item {
+            Footnote("No Android phone? After a reset, try this: tap the Wear icon on the welcome screen about 5 times, then hold it for 3 to 4 seconds to skip the phone setup.")
+        }
         item { CapsuleButton("Get Started", onClick = onComplete) }
     }
 }
