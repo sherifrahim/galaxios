@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ecg_rhythm_sinus">节律规整（窦性心律倾向）</string>
+    <string name="ecg_rhythm_low_hr">心率偏低（&lt;50 次/分）</string>
+    <string name="ecg_rhythm_high_hr">心率偏高（&gt;100 次/分）</string>
+    <string name="ecg_rhythm_irregular">节律不齐（疑似房颤/早搏倾向）</string>
+    <string name="ecg_rhythm_borderline">基本规整（偶发节律波动）</string>
+    <string name="ecg_rhythm_inconclusive">无法判读（干扰较大，建议重测）</string>
+
+    <string name="ecg_regularity_fmt">节律规整度 %1$d%% · PDF 已发送至 iPhone</string>
+    <string name="ecg_disclaimer_short">仅供健康参考，非药监认证医疗诊断。</string>
+    <string name="ecg_irregular_advice">检测到心搏间隔不规则，建议静坐复测，必要时就医或使用官方 SHM 核验。</string>
+    <string name="ecg_inconclusive_advice">信号干扰较大，请将手臂平放桌面静坐重测。</string>
+
+    <string name="measure_sent_to_iphone">已发送至 iPhone</string>
+    <string name="measure_done">完成</string>
+    <string name="measure_start">开始</string>
+    <string name="measure_cancel">取消</string>
+    <string name="measure_try_again">重试</string>
+    <string name="measure_last_fmt">上次：%1$s</string>
+    <string name="lang_label">语言 / Language</string>
+    <string name="lang_summary">简体中文（点按切换 English）</string>
+</resources>
