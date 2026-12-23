@@ -333,8 +333,6 @@ final class ShortcutRunnerTests: XCTestCase {
 }
 
 final class WatchDetailsTests: XCTestCase {
-    // HealthExporter.device is main-actor isolated, like the rest of HealthExporter
-    @MainActor
     func testFamily() {
         XCTAssertEqual(WatchDetails(model: "SM-L310", maker: "samsung").family, "Galaxy Watch")
         XCTAssertEqual(WatchDetails(model: "Pixel Watch 5", maker: "Google").family, "Pixel Watch")

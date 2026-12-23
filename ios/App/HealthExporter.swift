@@ -76,7 +76,8 @@ final class HealthExporter: ObservableObject {
     }
 
     /// The watch as Health lists it as the source: a Galaxy Watch, a Pixel Watch or another.
-    static func device(_ watch: WatchDetails?) -> HKDevice {
+    /// Nonisolated: it only builds an HKDevice from the watch's details and touches no state.
+    nonisolated static func device(_ watch: WatchDetails?) -> HKDevice {
         HKDevice(
             name: watch?.family ?? "Galaxy Watch", manufacturer: watch?.makerName ?? "Samsung", model: watch?.model,
             hardwareVersion: nil, firmwareVersion: nil, softwareVersion: nil, localIdentifier: nil,
