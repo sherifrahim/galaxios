@@ -7,7 +7,8 @@ import Security
 // Reads what a Pixel Watch (or a Fitbit) measured from Google's cloud, through the Google Health
 // API, and saves it to Apple Health: sleep stages, blood oxygen, heart rate variability, resting
 // heart rate, breathing rate and cardio fitness (VO2 max). ECGs become PDFs in Galaxios, like the
-// Galaxy Watch's: Health takes ECGs only from Apple Watch. Wear OS keeps these from other apps on the watch, so the cloud is
+// Galaxy Watch's: Health takes ECGs only from Apple Watch. Workouts the Pixel tracked itself
+// become Health workouts. Wear OS keeps these from other apps on the watch, so the cloud is
 // the only way to get them. docs/google-health.md says how to set up the Google Cloud project.
 
 /// One measurement from Google, ready to become a Health sample.
@@ -36,6 +37,20 @@ struct GoogleSample: Equatable {
     let version: Int
 }
 
+/// A workout the watch tracked, ready to become a Health workout.
+struct GoogleWorkout: Equatable {
+    let activity: HKWorkoutActivityType
+    let name: String
+    let start: Date
+    let end: Date
+    /// Without the pauses.
+    let duration: TimeInterval
+    let meters: Double?
+    let isIndoor: Bool
+    let syncId: String
+    let version: Int
+}
+
 /// The data types read, with the field their filters use.
 enum GoogleDataType: String, CaseIterable {
     case sleep
@@ -45,11 +60,12 @@ enum GoogleDataType: String, CaseIterable {
     case dailyRespiratoryRate = "daily-respiratory-rate"
     case dailyVo2Max = "daily-vo2-max"
     case electrocardiogram
+    case exercise
 
     var scope: String {
         let name = switch self {
         case .sleep: "sleep.readonly"
-        case .dailyVo2Max: "activity_and_fitness.readonly"
+        case .dailyVo2Max, .exercise: "activity_and_fitness.readonly"
         case .electrocardiogram: "ecg.readonly"
         default: "health_metrics_and_measurements.readonly"
         }
@@ -59,9 +75,15 @@ enum GoogleDataType: String, CaseIterable {
     /// The most per page. Sleep allows no more than 25, and an ECG carries thousands of samples.
     var pageSize: Int {
         switch self {
-        case .sleep, .electrocardiogram: 25
+        case .sleep, .electrocardiogram, .exercise: 25
         default: 10000
         }
+    }
+
+    /// Only what the watch tracked: no manual logs, and nothing other apps wrote, such as
+    /// workouts that came from Apple Health and would come back twice.
+    var sourceFamily: String? {
+        self == .exercise ? "users/me/dataSourceFamilies/google-wearables" : nil
     }
 
     /// Everything since a moment, in the API's filter language (https://google.aip.dev/160).
@@ -74,6 +96,10 @@ enum GoogleDataType: String, CaseIterable {
             return "\(field).sample_time.physical_time >= \"\(GoogleTime.format(since))\""
         case .electrocardiogram:
             return "electrocardiogram.interval.start_time >= \"\(GoogleTime.format(since))\""
+        case .exercise:
+            // Sessions filter only by local start time, so start a day early
+            let day = calendar.dateComponents([.year, .month, .day], from: since.addingTimeInterval(-86_400))
+            return String(format: "exercise.interval.civil_start_time >= \"%04d-%02d-%02d\"", day.year!, day.month!, day.day!)
         case .dailyRestingHeartRate, .dailyRespiratoryRate, .dailyVo2Max:
             let day = calendar.dateComponents([.year, .month, .day], from: since)
             return String(format: "\(field).date >= \"%04d-%02d-%02d\"", day.year!, day.month!, day.day!)
@@ -190,6 +216,102 @@ enum GoogleHealthMapper {
             return [GoogleSample(kind: .heartRate, start: start, end: max(start, end), value: bpm, syncId: id, version: 1)]
         }
         return []
+    }
+
+    /// "1800s" or "1800.5s", as Google writes durations.
+    static func duration(_ value: Any?) -> TimeInterval? {
+        guard let text = value as? String, text.hasSuffix("s") else { return nil }
+        return TimeInterval(text.dropLast())
+    }
+
+    static func workout(_ point: [String: Any]) -> GoogleWorkout? {
+        guard let name = point["name"] as? String, let body = point["exercise"] as? [String: Any],
+              let interval = body["interval"] as? [String: Any],
+              let start = GoogleTime.parse(interval["startTime"]), let end = GoogleTime.parse(interval["endTime"]),
+              end > start else { return nil }
+        let type = body["exerciseType"] as? String ?? "OTHER"
+        let summary = body["metricsSummary"] as? [String: Any] ?? [:]
+        let meters = number(summary["distanceMillimeters"]).map { $0 / 1000 }
+        return GoogleWorkout(
+            activity: activities[type] ?? .other,
+            name: body["displayName"] as? String ?? "Workout",
+            start: start, end: end,
+            duration: min(duration(body["activeDuration"]) ?? end.timeIntervalSince(start), end.timeIntervalSince(start)),
+            meters: meters.flatMap { $0 > 0 ? $0 : nil },
+            isIndoor: indoor.contains(type),
+            syncId: "google-health-" + name,
+            version: Int(GoogleTime.parse(body["updateTime"])?.timeIntervalSince1970 ?? 1)
+        )
+    }
+
+    /// Google has hundreds of exercise types; the rest are "other", under Google's own name.
+    static let activities: [String: HKWorkoutActivityType] = [
+        "RUNNING": .running, "TREADMILL": .running, "TRAIL_RUN": .running, "TRACK_RUN": .running,
+        "INCLINE_RUN": .running, "ULTRA_RUNNING": .running, "STROLLER_RUN": .running, "SKYRUNNING": .running,
+        "WALKING": .walking, "TREADMILL_WALK": .walking, "INCLINE_WALK": .walking, "POWER_WALKING": .walking,
+        "NORDIC_WALKING": .walking, "DOG_WALKING": .walking, "STROLLER_WALK": .walking, "RACE_WALKING": .walking,
+        "WALK_WITH_WEIGHTS": .walking, "RUCKING": .walking,
+        "HIKING": .hiking, "BACKPACKING": .hiking, "MOUNTAINEERING": .climbing,
+        "BIKING": .cycling, "OUTDOOR_BIKE": .cycling, "MOUNTAIN_BIKE": .cycling, "GRAVEL_BIKING": .cycling,
+        "STATIONARY_BIKE": .cycling, "SPINNING": .cycling, "SOULCYCLE": .cycling, "TRACK_CYCLING": .cycling,
+        "ELECTRIC_BIKE": .cycling, "BMX": .cycling, "CYCLOCROSS": .cycling, "HAND_CYCLING": .handCycling,
+        "SWIMMING": .swimming, "SWIMMING_POOL": .swimming, "SWIMMING_OPEN_WATER": .swimming,
+        "ELLIPTICAL": .elliptical, "STAIRCLIMBER": .stairClimbing, "ROWING_MACHINE": .rowing, "ROWING": .rowing,
+        "WEIGHTS": .traditionalStrengthTraining, "WEIGHTLIFTING": .traditionalStrengthTraining,
+        "FREE_WEIGHTS": .traditionalStrengthTraining, "WEIGHT_MACHINES": .traditionalStrengthTraining,
+        "STRENGTH_TRAINING": .traditionalStrengthTraining, "POWERLIFTING": .traditionalStrengthTraining,
+        "OLYMPIC_WEIGHTLIFTING": .traditionalStrengthTraining,
+        "FUNCTIONAL_STRENGTH_TRAINING": .functionalStrengthTraining, "BODY_WEIGHT": .functionalStrengthTraining,
+        "CALISTHENICS": .functionalStrengthTraining, "CROSSFIT": .crossTraining, "CROSS_TRAINING": .crossTraining,
+        "CIRCUIT_TRAINING": .highIntensityIntervalTraining, "HIIT": .highIntensityIntervalTraining,
+        "TABATA_WORKOUT": .highIntensityIntervalTraining, "INTERVAL_WORKOUT": .highIntensityIntervalTraining,
+        "BOOTCAMP": .highIntensityIntervalTraining, "CORE_TRAINING": .coreTraining,
+        "YOGA": .yoga, "YOGA_ASHTANGA": .yoga, "YOGA_BIKRAM": .yoga, "YOGA_HATHA": .yoga, "YOGA_POWER": .yoga,
+        "YOGA_VINYASA": .yoga, "YOGA_YIN": .yoga, "YOGA_RESTORATIVE": .yoga, "YOGA_KUNDALINI": .yoga,
+        "PILATES": .pilates, "MAT_PILATES": .pilates, "PILATES_REFORMER": .pilates, "CLUB_PILATES": .pilates,
+        "BARRE_CLASS": .barre, "PURE_BARRE": .barre, "STRETCHING": .flexibility, "MOBILITY_TRAINING": .flexibility,
+        "TAI_CHI": .taiChi, "MEDITATE": .mindAndBody, "DANCING": .socialDance, "ZUMBA": .cardioDance,
+        "DANCE_CARDIO": .cardioDance, "AEROBIC_WORKOUT": .mixedCardio, "CARDIO_WORKOUT": .mixedCardio,
+        "STEP_AEROBICS": .stepTraining, "STEP_TRAINING": .stepTraining, "JUMPING_ROPE": .jumpRope,
+        "BOXING": .boxing, "KICKBOXING": .kickboxing, "CARDIO_KICKBOXING": .kickboxing, "MARTIAL_ARTS": .martialArts,
+        "KARATE": .martialArts, "TAEKWONDO": .martialArts, "JUDO": .martialArts, "JIU_JITSU": .martialArts,
+        "MIXED_MARTIAL_ARTS": .martialArts, "WRESTLING": .wrestling,
+        "TENNIS": .tennis, "PICKELBALL": .pickleball, "PADEL": .paddleSports, "BADMINTON": .badminton,
+        "TABLE_TENNIS": .tableTennis, "SQUASH": .squash, "RACQUETBALL": .racquetball, "GOLF": .golf,
+        "SOCCER": .soccer, "BASKETBALL": .basketball, "VOLLEYBALL": .volleyball, "VOLLEYBALL_BEACH": .volleyball,
+        "BASEBALL": .baseball, "SOFTBALL": .softball, "FOOTBALL_AMERICAN": .americanFootball,
+        "FOOTBALL_AUSTRALIAN": .australianFootball, "RUGBY": .rugby, "HOCKEY": .hockey, "FIELD_HOCKEY": .hockey,
+        "LACROSSE": .lacrosse, "CRICKET": .cricket, "HANDBALL": .handball, "BOWLING": .bowling,
+        "CLIMBING": .climbing, "ROCK_CLIMBING": .climbing, "INDOOR_CLIMBING": .climbing, "BOULDERING": .climbing,
+        "SKIING": .downhillSkiing, "DOWNHILL_SKI": .downhillSkiing, "CROSS_COUNTRY_SKI": .crossCountrySkiing,
+        "SNOWBOARDING": .snowboarding, "SNOWSHOEING": .snowSports, "ICE_SKATING": .skatingSports,
+        "SKATING": .skatingSports, "ROLLERBLADING": .skatingSports, "SKATEBOARDING": .skatingSports,
+        "KAYAKING": .paddleSports, "CANOEING": .paddleSports, "PADDLEBOARDING": .paddleSports,
+        "SURFING": .surfingSports, "SAILING": .sailing, "WATER_AEROBICS": .waterFitness,
+        "WATER_POLO": .waterPolo, "GYMNASTICS": .gymnastics, "FENCING": .fencing, "EQUESTRIAN_SPORTS": .equestrianSports,
+        "HORSEBACK_RIDING": .equestrianSports, "FISHING": .fishing, "HUNTING": .hunting, "GARDENING": .other,
+        "WHEELCHAIR": .wheelchairWalkPace, "TRIATHLON": .swimBikeRun, "DUATHLON": .swimBikeRun
+    ]
+
+    static let indoor: Set<String> = [
+        "TREADMILL", "TREADMILL_WALK", "INCLINE_RUN", "INCLINE_WALK", "STATIONARY_BIKE", "SPINNING", "SOULCYCLE",
+        "SWIMMING_POOL", "ELLIPTICAL", "STAIRCLIMBER", "ROWING_MACHINE", "INDOOR_CLIMBING", "WEIGHTS",
+        "WEIGHTLIFTING", "FREE_WEIGHTS", "WEIGHT_MACHINES", "STRENGTH_TRAINING", "YOGA", "PILATES",
+        "PILATES_REFORMER", "BARRE_CLASS", "HIIT", "CIRCUIT_TRAINING", "CROSSFIT", "BOXING", "BASKETBALL"
+    ]
+
+    static func healthWorkout(_ workout: GoogleWorkout, device: HKDevice?) -> HKWorkout {
+        HKWorkout(
+            activityType: workout.activity, start: workout.start, end: workout.end, duration: workout.duration,
+            // Google's calories include those burned at rest, which Health would count as active
+            totalEnergyBurned: nil,
+            totalDistance: workout.meters.map { HKQuantity(unit: .meter(), doubleValue: $0) },
+            device: device,
+            metadata: [
+                HKMetadataKeySyncIdentifier: workout.syncId, HKMetadataKeySyncVersion: workout.version,
+                HKMetadataKeyIndoorWorkout: workout.isIndoor, HKMetadataKeyWorkoutBrandName: workout.name
+            ]
+        )
     }
 
     /// What Google's ECG results are called, in the order WatchReading's "class" value counts them.
@@ -450,7 +572,8 @@ final class GoogleHealthSync: ObservableObject {
     static let healthTypes: Set<HKSampleType> = [
         HKCategoryType(.sleepAnalysis), HKQuantityType(.oxygenSaturation),
         HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.restingHeartRate),
-        HKQuantityType(.respiratoryRate), HKQuantityType(.heartRate), HKQuantityType(.vo2Max)
+        HKQuantityType(.respiratoryRate), HKQuantityType(.heartRate), HKQuantityType(.vo2Max),
+        HKWorkoutType.workoutType()
     ]
 
     init() {
@@ -513,6 +636,12 @@ final class GoogleHealthSync: ObservableObject {
                 if type == .electrocardiogram {
                     points.compactMap(GoogleHealthMapper.ecgReading).forEach { onECG?($0) }
                 }
+                if type == .exercise, store.authorizationStatus(for: HKWorkoutType.workoutType()) == .sharingAuthorized {
+                    let workouts = points.compactMap(GoogleHealthMapper.workout)
+                        .map { GoogleHealthMapper.healthWorkout($0, device: device) }
+                    if !workouts.isEmpty { try await store.save(workouts) }
+                    saved += workouts.count
+                }
                 let samples = points.flatMap { GoogleHealthMapper.samples($0) }
                     .map { GoogleHealthMapper.healthSample($0, device: device) }
                     .filter { store.authorizationStatus(for: $0.sampleType) == .sharingAuthorized }
@@ -555,6 +684,7 @@ final class GoogleHealthSync: ObservableObject {
                 URLQueryItem(name: "pageSize", value: String(type.pageSize))
             ]
             if let pageToken { query.append(URLQueryItem(name: "pageToken", value: pageToken)) }
+            if let family = type.sourceFamily { query.append(URLQueryItem(name: "dataSourceFamily", value: family)) }
             url.queryItems = query
             let token = try await accessToken()
             var request = URLRequest(url: url.url!)

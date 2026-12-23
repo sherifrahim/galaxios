@@ -105,6 +105,36 @@ final class GoogleHealthTests: XCTestCase {
                        #"electrocardiogram.interval.start_time >= "2026-12-01T00:00:00Z""#)
     }
 
+    func testWorkout() {
+        let point = json("""
+        {"name": "users/me/dataTypes/exercise/dataPoints/7",
+         "exercise": {"exerciseType": "TREADMILL", "displayName": "Treadmill", "activeDuration": "1500.5s",
+          "interval": {"startTime": "2026-12-19T12:00:00Z", "endTime": "2026-12-19T12:30:00Z"},
+          "metricsSummary": {"distanceMillimeters": 4200000, "caloriesKcal": 300},
+          "updateTime": "2026-12-19T12:31:00Z"}}
+        """)
+        let workout = GoogleHealthMapper.workout(point)!
+        XCTAssertEqual(workout.activity, .running)
+        XCTAssertTrue(workout.isIndoor)
+        XCTAssertEqual(workout.duration, 1500.5)
+        XCTAssertEqual(workout.meters, 4200)
+        XCTAssertEqual(workout.name, "Treadmill")
+        XCTAssertEqual(workout.syncId, "google-health-users/me/dataTypes/exercise/dataPoints/7")
+        XCTAssertEqual(GoogleHealthMapper.samples(point), [])
+
+        let other = GoogleHealthMapper.workout(json("""
+        {"name": "x", "exercise": {"exerciseType": "AXE_THROWING", "displayName": "Axe throwing",
+         "interval": {"startTime": "2026-12-19T12:00:00Z", "endTime": "2026-12-19T12:20:00Z"}}}
+        """))!
+        XCTAssertEqual(other.activity, .other)
+        XCTAssertEqual(other.duration, 1200)
+        XCTAssertNil(other.meters)
+        XCTAssertEqual(other.name, "Axe throwing")
+        XCTAssertEqual(GoogleDataType.exercise.filter(since: GoogleTime.parse("2026-12-10T05:00:00Z")!, calendar: utc),
+                       #"exercise.interval.civil_start_time >= "2026-12-09""#)
+        XCTAssertEqual(GoogleDataType.exercise.sourceFamily, "users/me/dataSourceFamilies/google-wearables")
+    }
+
     func testFilters() {
         let since = GoogleTime.parse("2026-12-01T05:06:07Z")!
         XCTAssertEqual(GoogleDataType.sleep.filter(since: since), #"sleep.interval.end_time >= "2026-12-01T05:06:07Z""#)

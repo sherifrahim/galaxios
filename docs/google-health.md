@@ -15,6 +15,7 @@ What it copies:
 | Resting heart rate, daily | Resting Heart Rate |
 | Breathing rate, daily | Respiratory Rate |
 | Cardio fitness (VO2 max), daily | Cardio Fitness (VO2 max). Google's estimates from age and sex alone are left out |
+| Workouts the Pixel tracked itself (Fitbit exercise tracking) | Workouts, with Google's name for them and the distance |
 | ECG | A PDF in Files › Galaxios › ECG, with Google's result (such as Sinus rhythm), and its heart rate in Health |
 
 Some things stay out:
@@ -24,6 +25,12 @@ Some things stay out:
 - **Irregular rhythm notifications:** only Apple Watch can save them to Health, and Google lists no
   Pixel Watch for them in the API.
 - **Steps, heart rate, distance and floors:** the Galaxios watch app already sends them over Bluetooth.
+- **Workout routes and calories:** routes would need Google's location permission too, and Google's
+  workout calories include those burned at rest, which Health would count as active.
+
+If you record the same workout in both the Galaxios watch app and the Pixel's own exercise app,
+Health gets it twice. Only workouts tracked on the watch are copied, not ones logged by hand or
+written to Google by other apps.
 
 ## Why you need your own Google Cloud project
 
@@ -46,7 +53,7 @@ uses.
 5. In **Data Access › Add or remove scopes**, search for "Google Health API" and add:
    - `.../auth/googlehealth.sleep.readonly`
    - `.../auth/googlehealth.health_metrics_and_measurements.readonly`
-   - `.../auth/googlehealth.activity_and_fitness.readonly` (cardio fitness)
+   - `.../auth/googlehealth.activity_and_fitness.readonly` (cardio fitness and workouts)
    - `.../auth/googlehealth.ecg.readonly`
 6. In **Clients › Create client**, choose application type **iOS** and enter the bundle ID that
    your copy of Galaxios is signed with (`com.watchbridge.companion` unless your signing tool
