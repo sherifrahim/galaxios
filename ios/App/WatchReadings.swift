@@ -90,6 +90,40 @@ struct WatchReading: Identifiable, Codable, Equatable {
 
     func value(_ key: String) -> Double? { values[key] }
 
+    /// On-watch single-lead ECG rhythm screening category matching Galaxios Health's `EcgRhythm`.
+    enum EcgRhythm: Int, Equatable {
+        case inconclusive = 0
+        case sinus = 1
+        case lowHr = 2
+        case highHr = 3
+        case irregular = 4
+        case borderline = 5
+
+        var label: String {
+            switch self {
+            case .sinus: "Regular Rhythm (Sinus Tendency)"
+            case .lowHr: "Low Heart Rate (<50 bpm)"
+            case .highHr: "High Heart Rate (>100 bpm)"
+            case .irregular: "Irregular Rhythm (Possible AFib)"
+            case .borderline: "Mostly Regular (Minor Variation)"
+            case .inconclusive: "Inconclusive (Noisy Signal)"
+            }
+        }
+    }
+
+    var ecgRhythm: EcgRhythm? {
+        guard kind == .ecg, let code = value("rhythm") else { return nil }
+        return EcgRhythm(rawValue: Int(code.rounded()))
+    }
+
+    var ecgScreeningSummary: String? {
+        guard let rhythm = ecgRhythm else { return nil }
+        if let reg = value("regularity"), rhythm != .inconclusive {
+            return "\(rhythm.label) · Regularity \(Int(reg.rounded()))%"
+        }
+        return rhythm.label
+    }
+
     /// Galaxios's own estimate, from how much the heartbeat varies at rest. Samsung's stress
     /// score stays inside Samsung Health.
     var stress: String? {
@@ -142,7 +176,7 @@ struct WatchReading: Identifiable, Codable, Equatable {
         case .body:
             [value("muscle").map { "muscle " + Self.kilos($0) }, value("water").map { "water \(Int($0)) l" }]
                 .compactMap { $0 }.joined(separator: ", ").nilIfEmpty
-        case .ecg: "30 seconds, one lead"
+        case .ecg: ecgScreeningSummary ?? "30 seconds, one lead"
         case .breathe:
             [value("hr").map { "\(Int($0)) bpm" }, stress.map { "\($0) stress after" }]
                 .compactMap { $0 }.joined(separator: ", ").nilIfEmpty

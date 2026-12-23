@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ecg_rhythm_sinus">Regular Rhythm (Sinus Tendency)</string>
+    <string name="ecg_rhythm_low_hr">Low Heart Rate (&lt;50 bpm)</string>
+    <string name="ecg_rhythm_high_hr">High Heart Rate (&gt;100 bpm)</string>
+    <string name="ecg_rhythm_irregular">Irregular Rhythm (Possible AFib)</string>
+    <string name="ecg_rhythm_borderline">Mostly Regular (Minor Variation)</string>
+    <string name="ecg_rhythm_inconclusive">Inconclusive (Noisy Signal)</string>
+
+    <string name="ecg_regularity_fmt">Regularity %1$d%% · PDF sent to iPhone</string>
+    <string name="ecg_disclaimer_short">Wellness screening only, not a medical diagnosis.</string>
+    <string name="ecg_irregular_advice">Irregular beat intervals detected. Rest and re-measure, or verify with a doctor / official SHM.</string>
+    <string name="ecg_inconclusive_advice">Signal had interference. Rest your arm on a table and try again.</string>
+
+    <string name="measure_sent_to_iphone">Sent to your iPhone</string>
+    <string name="measure_done">Done</string>
+    <string name="measure_start">Start</string>
+    <string name="measure_cancel">Cancel</string>
+    <string name="measure_try_again">Try Again</string>
+    <string name="measure_last_fmt">Last: %1$s</string>
+    <string name="lang_label">Language</string>
+    <string name="lang_summary">English (tap for 中文)</string>
+</resources>

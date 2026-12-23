@@ -4,10 +4,14 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.WindowManager
 import android.os.VibrationEffect
 import android.os.Vibrator
+import java.util.Locale
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,6 +22,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.watchbridge.R
 import com.watchbridge.ui.components.SwitchRow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -73,13 +79,32 @@ class MeasureActivity : ComponentActivity() {
             askSensors.launch(Manifest.permission.BODY_SENSORS)
         }
         setContent {
-            WatchBridgeTheme {
-                val current = kind
-                val close = { if (intent.getStringExtra(EXTRA_KIND) != null) finish() else kind = null }
-                when (current) {
-                    null -> Menu(lastReadings(this)) { kind = it }
-                    Kind.BREATHE -> Breathe(sensors, minutes, onReading = ::deliver, onClose = close)
-                    else -> Measure(current, sensors, profile, onReading = ::deliver, onClose = close)
+            var lang by remember { mutableStateOf(savedLanguage(this)) }
+            val localizedContext = remember(lang) {
+                val cfg = Configuration(resources.configuration)
+                cfg.setLocale(if (lang == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH)
+                createConfigurationContext(cfg)
+            }
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration
+            ) {
+                WatchBridgeTheme {
+                    val current = kind
+                    val close = { if (intent.getStringExtra(EXTRA_KIND) != null) finish() else kind = null }
+                    when (current) {
+                        null -> Menu(
+                            last = lastReadings(this),
+                            isChinese = lang == "zh",
+                            onToggleLanguage = { zh ->
+                                lang = if (zh) "zh" else "en"
+                                saveLanguage(this, lang)
+                            },
+                            onStart = { kind = it }
+                        )
+                        Kind.BREATHE -> Breathe(sensors, minutes, onReading = ::deliver, onClose = close)
+                        else -> Measure(current, sensors, profile, onReading = ::deliver, onClose = close)
+                    }
                 }
             }
         }
@@ -124,6 +149,15 @@ class MeasureActivity : ComponentActivity() {
         const val EXTRA_AGE = "age"
         const val EXTRA_MINUTES = "minutes"
         private const val PREFS = "health"
+        private const val KEY_LANG = "lang"
+
+        /** Defaults to English ("en") regardless of watch locale; user can toggle to "zh" in Menu. */
+        fun savedLanguage(context: Context): String =
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LANG, "en") ?: "en"
+
+        fun saveLanguage(context: Context, lang: String) {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_LANG, lang).apply()
+        }
 
         fun profile(context: Context): Profile? {
             val prefs = context.getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -172,14 +206,35 @@ private fun Kind.how(): String = when (this) {
     Kind.NIGHT, Kind.SWEAT -> ""
 }
 
+private fun EcgRhythm.labelRes(): Int = when (this) {
+    EcgRhythm.SINUS -> R.string.ecg_rhythm_sinus
+    EcgRhythm.LOW_HR -> R.string.ecg_rhythm_low_hr
+    EcgRhythm.HIGH_HR -> R.string.ecg_rhythm_high_hr
+    EcgRhythm.IRREGULAR -> R.string.ecg_rhythm_irregular
+    EcgRhythm.BORDERLINE -> R.string.ecg_rhythm_borderline
+    EcgRhythm.INCONCLUSIVE -> R.string.ecg_rhythm_inconclusive
+}
+
+private fun EcgRhythm.color(): Color = when (this) {
+    EcgRhythm.SINUS -> SystemColors.Green
+    EcgRhythm.BORDERLINE, EcgRhythm.LOW_HR, EcgRhythm.HIGH_HR -> SystemColors.Orange
+    EcgRhythm.IRREGULAR -> SystemColors.Red
+    EcgRhythm.INCONCLUSIVE -> Color(0xFF94A3B8)
+}
+
 @Composable
-private fun Menu(last: Map<Kind, String>, onStart: (Kind) -> Unit) {
+private fun Menu(
+    last: Map<Kind, String>,
+    isChinese: Boolean,
+    onToggleLanguage: (Boolean) -> Unit,
+    onStart: (Kind) -> Unit
+) {
     val context = LocalContext.current
     var night by remember { mutableStateOf(Night.settings(context)) }
     WatchList("Health") {
         Kind.entries.filter { it.onDemand }.forEach { kind ->
             item { CapsuleButton(kind.title, kind.color()) { onStart(kind) } }
-            last[kind]?.let { item { Footnote("Last: $it") } }
+            last[kind]?.let { item { Footnote(stringResource(R.string.measure_last_fmt, it)) } }
         }
         item {
             SwitchRow(
@@ -191,6 +246,14 @@ private fun Menu(last: Map<Kind, String>, onStart: (Kind) -> Unit) {
             }
         }
         last[Kind.NIGHT]?.let { item { Footnote("Last night: $it") } }
+        item {
+            SwitchRow(
+                stringResource(R.string.lang_label),
+                isChinese,
+                stringResource(R.string.lang_summary),
+                onCheckedChange = onToggleLanguage
+            )
+        }
         item {
             Footnote("Readings go to your iPhone's Health through Galaxios. Overnight tracking uses more battery; set its hours on the iPhone. Stress is Galaxios's own estimate from your heart rate variability. For fitness, not for medical use.")
         }
@@ -314,12 +377,30 @@ private fun Measure(
                 }
                 is Measuring.Done -> {
                     Text(now.reading.headline, style = MaterialTheme.typography.title1, color = kind.color())
-                    Footnote(if (kind == Kind.ECG) "The recording goes to your iPhone as a PDF" else "Sent to your iPhone")
-                    CapsuleButton("Done", kind.color(), onClick = onClose)
+                    if (kind == Kind.ECG) {
+                        val rhythm = EcgRhythm.fromCode(now.reading.values["rhythm"]?.toInt())
+                        Text(
+                            stringResource(rhythm.labelRes()),
+                            style = MaterialTheme.typography.caption1,
+                            color = rhythm.color(),
+                            textAlign = TextAlign.Center
+                        )
+                        now.reading.values["regularity"]?.toInt()?.let { reg ->
+                            Footnote(stringResource(R.string.ecg_regularity_fmt, reg))
+                        }
+                        when (rhythm) {
+                            EcgRhythm.IRREGULAR -> Footnote(stringResource(R.string.ecg_irregular_advice))
+                            EcgRhythm.INCONCLUSIVE -> Footnote(stringResource(R.string.ecg_inconclusive_advice))
+                            else -> Footnote(stringResource(R.string.ecg_disclaimer_short))
+                        }
+                    } else {
+                        Footnote(stringResource(R.string.measure_sent_to_iphone))
+                    }
+                    CapsuleButton(stringResource(R.string.measure_done), kind.color(), onClick = onClose)
                 }
                 is Measuring.Failed -> {
                     Text(now.message, style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
-                    CapsuleButton("Try Again", kind.color()) { state = null; started = false }
+                    CapsuleButton(stringResource(R.string.measure_try_again), kind.color()) { state = null; started = false }
                 }
             }
         }

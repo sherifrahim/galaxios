@@ -41,6 +41,23 @@ enum EcgPDF {
         let title: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
         let body: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor.darkGray]
         ("ECG" + (name.map { ", \($0)" } ?? "")).draw(at: CGPoint(x: margin, y: margin - 8), withAttributes: title)
+        if let summary = reading.ecgScreeningSummary, let rhythm = reading.ecgRhythm {
+            let color: UIColor = switch rhythm {
+            case .sinus: UIColor(red: 0.09, green: 0.50, blue: 0.24, alpha: 1)
+            case .irregular: UIColor(red: 0.78, green: 0.14, blue: 0.14, alpha: 1)
+            case .borderline, .lowHr, .highHr: UIColor(red: 0.75, green: 0.42, blue: 0.04, alpha: 1)
+            case .inconclusive: UIColor.darkGray
+            }
+            let badgeAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 11, weight: .semibold),
+                .foregroundColor: color
+            ]
+            let size = (summary as NSString).size(withAttributes: badgeAttrs)
+            (summary as NSString).draw(
+                at: CGPoint(x: page.width - margin - size.width, y: margin - 3),
+                withAttributes: badgeAttrs
+            )
+        }
         var facts = [reading.date.formatted(date: .long, time: .shortened)]
         if let hr = reading.value("hr") { facts.append("Heart rate about \(Int(hr)) bpm") }
         facts.append("25 mm/s, 10 mm/mV, one lead")
