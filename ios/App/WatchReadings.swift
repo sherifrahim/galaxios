@@ -66,8 +66,10 @@ struct WatchReading: Identifiable, Codable, Equatable {
     var pdf: String?
     /// ECG: the trace as it came, microvolts as 16-bit numbers. Not kept: the PDF has it.
     var trace: Data?
+    /// ECG: what the watch made of it, such as "Sinus rhythm". Only Pixel ECGs from Google Health have one.
+    var result: String?
 
-    private enum CodingKeys: String, CodingKey { case id, kind, date, values, windows, temps, pdf }
+    private enum CodingKeys: String, CodingKey { case id, kind, date, values, windows, temps, pdf, result }
 
     init?(_ json: [String: Any]) {
         guard let id = json["id"] as? String, let kind = (json["kind"] as? String).flatMap(Kind.init),
@@ -86,6 +88,7 @@ struct WatchReading: Identifiable, Codable, Equatable {
         windows = rows("windows")
         temps = rows("temps")
         trace = (json["trace"] as? String).flatMap { Data(base64Encoded: $0) }
+        result = json["result"] as? String
     }
 
     func value(_ key: String) -> Double? { values[key] }
@@ -142,7 +145,7 @@ struct WatchReading: Identifiable, Codable, Equatable {
         case .body:
             [value("muscle").map { "muscle " + Self.kilos($0) }, value("water").map { "water \(Int($0)) l" }]
                 .compactMap { $0 }.joined(separator: ", ").nilIfEmpty
-        case .ecg: "30 seconds, one lead"
+        case .ecg: result ?? "30 seconds, one lead"
         case .breathe:
             [value("hr").map { "\(Int($0)) bpm" }, stress.map { "\($0) stress after" }]
                 .compactMap { $0 }.joined(separator: ", ").nilIfEmpty

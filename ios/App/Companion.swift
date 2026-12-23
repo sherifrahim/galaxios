@@ -160,6 +160,15 @@ final class Companion: ObservableObject {
             Alerts.remove(Alerts.camera)
             showsCamera = true
         }
+        // Pixel ECGs from Google Health join the Galaxy Watch's, as PDFs. Their heart rate is
+        // already in Health: GoogleHealthSync saved it.
+        GoogleHealthSync.shared.onECG = { [weak self] json in
+            guard let self, var reading = WatchReading(json),
+                  !self.readings.history.contains(where: { $0.id == reading.id }) else { return }
+            reading.pdf = EcgPDF.write(reading, name: "Pixel Watch", source: "the Pixel Watch, through Google Health")
+            self.readings.add(reading)
+        }
+        Task { await GoogleHealthSync.shared.syncIfDue() }
         Task {
             if link.health.shouldAskAgain { await link.turnOnHealth() }
             let profile = await link.health.profile()
