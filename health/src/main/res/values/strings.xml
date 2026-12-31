@@ -137,4 +137,21 @@
     <string name="consent_not_now">Not Now</string>
     <string name="consent_withdraw">Withdraw</string>
     <string name="consent_withdraw_sure">Galaxios Health stops measuring, also overnight, and deletes the readings and body profile it keeps on the watch.</string>
+
+    <string name="sensor_hint_finding_pulse">Finding your pulse…</string>
+    <string name="sensor_hint_keep_still">Keep still, with your arm resting</string>
+    <string name="sensor_hint_put_watch_on">Put the watch on</string>
+    <string name="sensor_fail_update_platform">Update Health Platform from the Galaxy Store first</string>
+    <string name="sensor_fail_dev_mode">Health Platform isn\'t answering. Is its Developer mode on?</string>
+    <string name="sensor_fail_unsupported_fmt">This watch can\'t measure %1$s</string>
+    <string name="sensor_fail_sdk_policy">Turn on Developer mode in Settings › Apps › Health Platform</string>
+    <string name="sensor_fail_permission">Galaxios Health may not use the sensors. Allow it in Settings › Apps</string>
+    <string name="sensor_fail_no_pulse">The watch couldn\'t find your pulse. Wear it snugly above the wrist bone and keep still</string>
+    <string name="sensor_fail_timeout">It took too long. Try again</string>
+    <string name="ecg_fail_unclear">The recording wasn\'t clear. Rest your arm on a table and try again</string>
+    <string name="hrv_fail_not_enough_beats">The watch couldn\'t count enough beats. Sit still and try again</string>
+    <string name="bia_fail_no_profile">Set your height, weight, sex, and age in Body Profile first</string>
+    <string name="bia_fail_no_fingers">Couldn\'t detect both fingers. Moisten fingertips slightly, keep arms apart, and try again</string>
+    <string name="bia_fail_timeout">Measurement timed out. Keep still with middle &amp; ring fingers on both keys</string>
+    <string name="skin_fail_timeout">The watch couldn\'t read your skin temperature. Wear it snugly and try again</string>
 </resources>

@@ -132,9 +132,10 @@ class Sensors(private val context: Context) {
             val from = if (kind == Kind.HRV) locked.takeIf { it > 0 } ?: return 0f else started
             return ((System.currentTimeMillis() - from) / (length * 1000f)).coerceIn(0f, 0.99f)
         }
-        fun lstr(resId: Int): String = MeasureActivity.localizedContext(context).getString(resId)
+        fun lstr(resId: Int, vararg args: Any): String =
+            MeasureActivity.localizedContext(context).getString(resId, *args)
         var hint: String? = when (kind) {
-            Kind.HEART, Kind.HRV -> "Finding your pulse…"
+            Kind.HEART, Kind.HRV -> lstr(R.string.sensor_hint_finding_pulse)
             Kind.OXYGEN -> lstr(R.string.spo2_hint_start)
             Kind.ECG -> lstr(R.string.ecg_hint_touch_key)
             Kind.BODY -> lstr(R.string.bia_hint_touch_keys)
@@ -146,8 +147,8 @@ class Sensors(private val context: Context) {
             service()
         } catch (e: Exception) {
             trySend(Measuring.Failed(
-                if ((e as? HealthTrackerException)?.hasResolution() == true) "Update Health Platform from the Galaxy Store first"
-                else "Health Platform isn't answering. Is its Developer mode on?"
+                if ((e as? HealthTrackerException)?.hasResolution() == true) lstr(R.string.sensor_fail_update_platform)
+                else lstr(R.string.sensor_fail_dev_mode)
             ))
             close()
             return@callbackFlow
@@ -161,12 +162,12 @@ class Sensors(private val context: Context) {
             Kind.NIGHT, Kind.SWEAT -> error("$kind is tracked, not measured")
         }
         if (type !in service.trackingCapability.supportHealthTrackerTypes) {
-            trySend(Measuring.Failed("This watch can't measure ${kind.title.lowercase()}"))
+            trySend(Measuring.Failed(lstr(R.string.sensor_fail_unsupported_fmt, kind.title.lowercase())))
             close()
             return@callbackFlow
         }
         if (kind == Kind.BODY && profile == null) {
-            trySend(Measuring.Failed("Set your height, weight, sex, and age in Body Profile first"))
+            trySend(Measuring.Failed(lstr(R.string.bia_fail_no_profile)))
             close()
             return@callbackFlow
         }
@@ -268,8 +269,8 @@ class Sensors(private val context: Context) {
                             }
                             hint = null
                         }
-                        -2, -8, -10 -> hint = "Keep still, with your arm resting"
-                        -3 -> hint = "Put the watch on"
+                        -2, -8, -10 -> hint = lstr(R.string.sensor_hint_keep_still)
+                        -3 -> hint = lstr(R.string.sensor_hint_put_watch_on)
                         else -> {}
                     }
                 }
@@ -377,8 +378,8 @@ class Sensors(private val context: Context) {
             override fun onDataReceived(points: MutableList<DataPoint>) = points.forEach(::received)
             override fun onFlushCompleted() {}
             override fun onError(error: HealthTracker.TrackerError) = fail(
-                if (error == HealthTracker.TrackerError.SDK_POLICY_ERROR) "Turn on Developer mode in Settings › Apps › Health Platform"
-                else "Galaxios Health may not use the sensors. Allow it in Settings › Apps"
+                if (error == HealthTracker.TrackerError.SDK_POLICY_ERROR) lstr(R.string.sensor_fail_sdk_policy)
+                else lstr(R.string.sensor_fail_permission)
             )
         })
 
@@ -406,16 +407,16 @@ class Sensors(private val context: Context) {
                     kind == Kind.HEART && rates.size >= 6 ->
                         finish(mapOf("hr" to rates.takeLast(4).average().roundToInt()))
                     kind == Kind.HEART && elapsed >= 40 ->
-                        fail("The watch couldn't find your pulse. Wear it snugly above the wrist bone and keep still")
+                        fail(lstr(R.string.sensor_fail_no_pulse))
                     kind == Kind.HRV && locked == 0L && elapsed >= 40 ->
-                        fail("The watch couldn't find your pulse. Wear it snugly above the wrist bone and keep still")
+                        fail(lstr(R.string.sensor_fail_no_pulse))
                     kind == Kind.ECG && ecg.isDone -> ecg.result()?.let { (values, trace) ->
                         if (ended) return@let
                         ended = true
                         Log.i(TAG, "ECG: $values, ${ecg.count} samples")
                         trySend(Measuring.Done(Reading(kind, System.currentTimeMillis(), values, trace)))
                         close()
-                    } ?: fail("The recording wasn't clear. Rest your arm on a table and try again")
+                    } ?: fail(lstr(R.string.ecg_fail_unclear))
                     kind == Kind.ECG && !ecg.started && elapsed >= 60 ->
                         fail(lstr(R.string.ecg_fail_no_finger))
                     kind == Kind.ECG -> trySend(Measuring.Going(ecg.progress, hint, ecg.liveSnapshot(leadOn)))
@@ -431,7 +432,7 @@ class Sensors(private val context: Context) {
                     kind == Kind.BREATHE -> trySend(Measuring.Going(progress(), null))
                     kind == Kind.HRV && locked > 0 && System.currentTimeMillis() - locked >= kind.seconds * 1000L -> {
                         val clean = steady(beats)
-                        if (clean.size < 30) fail("The watch couldn't count enough beats. Sit still and try again")
+                        if (clean.size < 30) fail(lstr(R.string.hrv_fail_not_enough_beats))
                         else finish(buildMap {
                             put("sdnn", sdnn(clean).round1())
                             put("rmssd", rmssd(clean).round1())
@@ -439,18 +440,13 @@ class Sensors(private val context: Context) {
                             put("beats", clean.size)
                         })
                     }
-                    kind == Kind.BODY && elapsed >= 75 && biaProgress < 0.05f -> fail(
-                        "Couldn't detect both fingers. Moisten fingertips slightly, keep arms apart, and try again"
-                    )
-                    kind == Kind.BODY && elapsed >= 90 -> fail(
-                        "Measurement timed out. Keep still with middle & ring fingers on both keys"
-                    )
+                    kind == Kind.BODY && elapsed >= 75 && biaProgress < 0.05f -> fail(lstr(R.string.bia_fail_no_fingers))
+                    kind == Kind.BODY && elapsed >= 90 -> fail(lstr(R.string.bia_fail_timeout))
                     kind == Kind.BODY -> trySend(Measuring.Going(biaProgress.coerceIn(0f, 0.99f), hint))
                     kind == Kind.OXYGEN && elapsed >= kind.seconds + 20 -> fail(lstr(R.string.spo2_fail_timeout))
                     kind == Kind.OXYGEN -> trySend(Measuring.Going(progress(), hint, warning = spo2Warning))
                     kind != Kind.HRV && kind != Kind.HEART && elapsed >= kind.seconds + 20 -> fail(
-                        if (kind == Kind.SKIN) "The watch couldn't read your skin temperature. Wear it snugly and try again"
-                        else "It took too long. Try again"
+                        lstr(if (kind == Kind.SKIN) R.string.skin_fail_timeout else R.string.sensor_fail_timeout)
                     )
                     else -> trySend(Measuring.Going(progress(), hint))
                 }
